@@ -262,6 +262,7 @@
     $('dashboard').classList.remove('hidden');
     await refreshAdmin();
     await loadHistory();
+    await loadEarningsReport();
     subscribeRealtime();
   }
 
@@ -411,6 +412,7 @@
     setMessage($('admin-message'), 'Cita marcada como atendida.', 'success');
     await refreshAdmin();
     await loadHistory();
+    await loadEarningsReport();
   }
 
   // CANCELAR CITA
@@ -432,6 +434,7 @@
     await refreshAdmin();
     await loadSlots();
     await loadHistory();
+    await loadEarningsReport();
   }
 
   // ==========================================
@@ -551,6 +554,176 @@
   // BOTÓN CONSULTAR HISTORIAL
   $('history-button')?.addEventListener('click', loadHistory);
 
+  // ==========================================
+  // REPORTE DE GANANCIAS SEMANAL Y MENSUAL
+  // ==========================================
+
+  // SUMAR O RESTAR DÍAS SIN PROBLEMAS DE ZONA HORARIA
+  function changeDate(dateString, days) {
+    const [year, month, day] = dateString.split('-').map(Number);
+    const date = new Date(year, month - 1, day);
+    date.setDate(date.getDate() + days);
+
+    return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;
+  }
+
+  // OBTENER EL LUNES DE LA SEMANA ACTUAL
+  function getMonday(dateString) {
+    const [year, month, day] = dateString.split('-').map(Number);
+    const date = new Date(year, month - 1, day);
+    const weekday = date.getDay();
+    const difference = weekday === 0 ? -6 : 1 - weekday;
+
+    date.setDate(date.getDate() + difference);
+
+    return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;
+  }
+
+  // MOSTRAR EL REPORTE DE GANANCIAS
+  async function loadEarningsReport() {
+    const message = $('report-message');
+    const dailyList = $('report-daily-list');
+
+    if (!message || !dailyList) return;
+
+    setMessage(message, 'Calculando ganancias…');
+    dailyList.innerHTML = '<p class="muted">Consultando ingresos…</p>';
+
+    const today = todayLocal();
+
+    // RANGO SEMANAL: LUNES A DOMINGO
+    const weekStart = getMonday(today);
+    const weekEnd = changeDate(weekStart, 6);
+
+    // RANGO MENSUAL: PRIMER Y ÚLTIMO DÍA
+    const monthStart = `${today.slice(0,7)}-01`;
+    const [year, month] = today.split('-').map(Number);
+    const lastDay = new Date(year, month, 0).getDate();
+    const monthEnd = `${today.slice(0,7)}-${String(lastDay).padStart(2,'0')}`;
+
+    // CONSULTAR DESDE EL PRIMER DÍA NECESARIO
+    // HASTA EL ÚLTIMO DÍA NECESARIO
+    const queryStart = weekStart < monthStart ? weekStart : monthStart;
+    const queryEnd = weekEnd > monthEnd ? weekEnd : monthEnd;
+
+    const { data, error } = await client
+      .from('bookings')
+      .select('appointment_date,total_price,status')
+      .eq('status', 'atendida')
+      .gte('appointment_date', queryStart)
+      .lte('appointment_date', queryEnd)
+      .order('appointment_date')
+      .limit(5000);
+
+    if (error) {
+      console.error('Error en reporte de ganancias:', error);
+      setMessage(message, `No se pudo cargar el reporte: ${readableError(error)}`, 'error');
+      dailyList.innerHTML = '<p class="muted">No fue posible consultar las ganancias.</p>';
+      return;
+    }
+
+    const attendedBookings = data || [];
+
+    // FILTRAR CITAS DE LA SEMANA
+    const weeklyBookings = attendedBookings.filter(b =>
+      b.appointment_date >= weekStart &&
+      b.appointment_date <= weekEnd
+    );
+
+    // FILTRAR CITAS DEL MES
+    const monthlyBookings = attendedBookings.filter(b =>
+      b.appointment_date >= monthStart &&
+      b.appointment_date <= monthEnd
+    );
+
+    // CALCULAR INGRESOS
+    const weeklyIncome = weeklyBookings.reduce(
+      (sum, b) => sum + Number(b.total_price || 0),
+      0
+    );
+
+    const monthlyIncome = monthlyBookings.reduce(
+      (sum, b) => sum + Number(b.total_price || 0),
+      0
+    );
+
+    // ACTUALIZAR TARJETAS
+    $('report-weekly-income').textContent = money(weeklyIncome);
+    $('report-weekly-count').textContent = weeklyBookings.length;
+    $('report-monthly-income').textContent = money(monthlyIncome);
+    $('report-monthly-count').textContent = monthlyBookings.length;
+
+    // MOSTRAR RANGO DE LA SEMANA
+    $('report-week-range').textContent =
+      `${formatDate(weekStart)} al ${formatDate(weekEnd)}`;
+
+    // AGRUPAR INGRESOS POR DÍA
+    const days = [
+      'Lunes',
+      'Martes',
+      'Miércoles',
+      'Jueves',
+      'Viernes',
+      'Sábado',
+      'Domingo'
+    ];
+
+    const dailyTotals = days.map((name, index) => {
+      const date = changeDate(weekStart, index);
+
+      const bookingsForDay = weeklyBookings.filter(
+        b => b.appointment_date === date
+      );
+
+      const total = bookingsForDay.reduce(
+        (sum, b) => sum + Number(b.total_price || 0),
+        0
+      );
+
+      return {
+        name,
+        date,
+        count: bookingsForDay.length,
+        total
+      };
+    });
+
+    // DIBUJAR DESGLOSE DIARIO
+    dailyList.innerHTML = '';
+
+    dailyTotals.forEach(day => {
+      const item = document.createElement('article');
+      item.className = 'booking-item';
+
+      const details = document.createElement('div');
+
+      const title = document.createElement('strong');
+      title.textContent = `${day.name} · ${formatDate(day.date)}`;
+
+      const info = document.createElement('small');
+      info.textContent = `${day.count} corte(s) atendido(s)`;
+
+      const amount = document.createElement('strong');
+      amount.textContent = money(day.total);
+      amount.style.color = 'var(--gold2)';
+      amount.style.display = 'block';
+      amount.style.marginTop = '6px';
+
+      details.append(title, info, amount);
+      item.append(details);
+      dailyList.append(item);
+    });
+
+    setMessage(
+      message,
+      `Reporte actualizado. ${weeklyBookings.length} cita(s) atendidas esta semana y ${monthlyBookings.length} este mes.`,
+      'success'
+    );
+  }
+
+  // BOTÓN PARA ACTUALIZAR EL REPORTE
+  $('report-refresh-button')?.addEventListener('click', loadEarningsReport);
+
   // HORARIOS BLOQUEADOS
   async function loadBlocked() {
     const date = $('admin-date').value;
@@ -644,6 +817,7 @@
       }, () => {
         refreshAdmin();
         loadHistory();
+        loadEarningsReport();
       })
       .on('postgres_changes', {
         event: '*',
