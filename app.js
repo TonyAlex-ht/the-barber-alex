@@ -67,12 +67,57 @@
     const { data, error } = await client.rpc('create_booking', payload);
     button.disabled=false; button.innerHTML='Confirmar reservación <span>→</span>';
     if (error) { setMessage(msg, readableError(error), 'error'); await loadSlots(); return; }
-    const confirmation = data?.[0]?.confirmation || 'Reservación recibida';
-    const id = data?.[0]?.booking_id;
-    setMessage(msg, `${confirmation}. Tu cita quedó registrada para el ${payload.p_appointment_date} a las ${selectedTime}.${id ? ` Folio: ${id.slice(0,8).toUpperCase()}.` : ''} Guarda esta información.`, 'success');
-    $('booking-form').reset(); $('appointment-date').value=payload.p_appointment_date; $('address-wrap').classList.add('hidden'); $('address').required=false;
-    await loadSlots();
-  });
+   
+const confirmation = data?.[0]?.confirmation || 'Reservación recibida';
+const id = data?.[0]?.booking_id;
+const folio = id ? id.slice(0,8).toUpperCase() : 'Sin folio';
+
+setMessage(
+  msg,
+  `${confirmation}. Tu cita quedó registrada para el ${payload.p_appointment_date} a las ${selectedTime}. Folio: ${folio}. Guarda esta información.`,
+  'success'
+);
+
+// Preparar confirmación por WhatsApp
+const whatsappMessage = [
+  'Hola, The Barber Alex.',
+  'Acabo de realizar una reservación.',
+  '',
+  `Nombre: ${payload.p_customer_name}`,
+  `Teléfono: ${payload.p_phone}`,
+  `Servicio: ${payload.p_service}`,
+  `Fecha: ${payload.p_appointment_date}`,
+  `Hora: ${selectedTime}`,
+  `Folio: ${folio}`,
+  ...(payload.p_address ? [`Dirección: ${payload.p_address}`] : []),
+  '',
+  '¡Gracias!'
+].join('\n');
+
+const whatsappLink = document.createElement('a');
+whatsappLink.href =
+  `https://wa.me/529511212559?text=${encodeURIComponent(whatsappMessage)}`;
+whatsappLink.target = '_blank';
+whatsappLink.rel = 'noopener noreferrer';
+whatsappLink.textContent = 'Confirmar por WhatsApp';
+
+whatsappLink.style.display = 'inline-block';
+whatsappLink.style.marginTop = '14px';
+whatsappLink.style.padding = '13px 20px';
+whatsappLink.style.background = '#D4AF37';
+whatsappLink.style.color = '#171717';
+whatsappLink.style.borderRadius = '9px';
+whatsappLink.style.fontWeight = 'bold';
+whatsappLink.style.textDecoration = 'none';
+
+msg.appendChild(whatsappLink);
+
+$('booking-form').reset();
+$('appointment-date').value = payload.p_appointment_date;
+$('address-wrap').classList.add('hidden');
+$('address').required = false;
+
+await loadSlots();
 
   const modal=$('admin-modal');
   $('admin-open').addEventListener('click', async () => {
