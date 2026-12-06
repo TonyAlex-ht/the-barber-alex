@@ -574,7 +574,108 @@
     return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;
   }
 
-  // REPORTE DE GANANCIAS CORREGIDO
+  // CALCULAR INGRESOS POR SERVICIO Y ADICIONALES
+  function calculateServices(bookings) {
+    const result = {
+      'Corte clásico': { count: 0, income: 0 },
+      'Corte degradado': { count: 0, income: 0 },
+      'Corte a domicilio': { count: 0, income: 0 },
+      'Perfilado de barba': { count: 0, income: 0 },
+      'Perfilado de cejas': { count: 0, income: 0 }
+    };
+
+    bookings.forEach(b => {
+      const total = Number(b.total_price || 0);
+      const beard = b.beard_addon ? 40 : 0;
+      const eyebrows = b.eyebrows_addon ? 25 : 0;
+
+      // SEPARAR EL PRECIO DEL CORTE DE LOS ADICIONALES
+      const haircutIncome = Math.max(0, total - beard - eyebrows);
+
+      let serviceName = b.service || 'Corte clásico';
+
+      if (!result[serviceName]) {
+        serviceName = 'Corte clásico';
+      }
+
+      result[serviceName].count++;
+      result[serviceName].income += haircutIncome;
+
+      if (b.beard_addon) {
+        result['Perfilado de barba'].count++;
+        result['Perfilado de barba'].income += beard;
+      }
+
+      if (b.eyebrows_addon) {
+        result['Perfilado de cejas'].count++;
+        result['Perfilado de cejas'].income += eyebrows;
+      }
+    });
+
+    return result;
+  }
+
+  // MOSTRAR EL DESGLOSE DE SERVICIOS
+  function renderServicesReport(containerId, bookings) {
+    const container = $(containerId);
+    if (!container) return;
+
+    const services = calculateServices(bookings);
+    const totalIncome = bookings.reduce(
+      (sum, b) => sum + Number(b.total_price || 0),
+      0
+    );
+
+    container.innerHTML = '';
+
+    Object.entries(services).forEach(([name, values]) => {
+      const item = document.createElement('article');
+      item.className = 'booking-item';
+
+      const details = document.createElement('div');
+
+      const title = document.createElement('strong');
+      title.textContent = name;
+
+      const info = document.createElement('small');
+      info.textContent = `${values.count} servicio(s) realizado(s)`;
+
+      const amount = document.createElement('strong');
+      amount.textContent = money(values.income);
+      amount.style.color = 'var(--gold2)';
+      amount.style.display = 'block';
+      amount.style.marginTop = '6px';
+
+      details.append(title, info, amount);
+      item.append(details);
+      container.append(item);
+    });
+
+    // TOTAL GENERAL DEL PERIODO
+    const totalItem = document.createElement('article');
+    totalItem.className = 'booking-item';
+
+    const totalDetails = document.createElement('div');
+
+    const totalTitle = document.createElement('strong');
+    totalTitle.textContent = 'TOTAL GENERAL';
+
+    const totalInfo = document.createElement('small');
+    totalInfo.textContent = `${bookings.length} cita(s) atendida(s)`;
+
+    const totalAmount = document.createElement('strong');
+    totalAmount.textContent = money(totalIncome);
+    totalAmount.style.color = 'var(--gold2)';
+    totalAmount.style.display = 'block';
+    totalAmount.style.marginTop = '6px';
+    totalAmount.style.fontSize = '1.15em';
+
+    totalDetails.append(totalTitle, totalInfo, totalAmount);
+    totalItem.append(totalDetails);
+    container.append(totalItem);
+  }
+
+  // REPORTE DE GANANCIAS
   async function loadEarningsReport() {
     const message = $('report-message');
     const dailyList = $('report-daily-list');
@@ -583,6 +684,17 @@
 
     setMessage(message, 'Calculando ganancias…');
     dailyList.innerHTML = '<p class="muted">Consultando ingresos…</p>';
+
+    const weeklyServices = $('report-weekly-services');
+    const monthlyServices = $('report-monthly-services');
+
+    if (weeklyServices) {
+      weeklyServices.innerHTML = '<p class="muted">Calculando servicios…</p>';
+    }
+
+    if (monthlyServices) {
+      monthlyServices.innerHTML = '<p class="muted">Calculando servicios…</p>';
+    }
 
     // UTILIZAR LA FECHA SELECCIONADA EN ADMINISTRACIÓN
     const referenceDate = $('admin-date')?.value || todayLocal();
@@ -606,11 +718,10 @@
     const queryStart = weekStart < monthStart ? weekStart : monthStart;
     const queryEnd = weekEnd > monthEnd ? weekEnd : monthEnd;
 
-    // CONSULTAR LAS CITAS DEL PERIODO
-    // EL FILTRO DE ESTADO SE REALIZA DESPUÉS DE RECIBIR LOS DATOS
+    // CONSULTAR CITAS, SERVICIOS Y ADICIONALES
     const { data, error } = await client
       .from('bookings')
-      .select('appointment_date,total_price,status')
+      .select('appointment_date,total_price,status,service,beard_addon,eyebrows_addon')
       .gte('appointment_date', queryStart)
       .lte('appointment_date', queryEnd)
       .order('appointment_date')
@@ -620,6 +731,15 @@
       console.error('Error en reporte de ganancias:', error);
       setMessage(message, `No se pudo cargar el reporte: ${readableError(error)}`, 'error');
       dailyList.innerHTML = '<p class="muted">No fue posible consultar las ganancias.</p>';
+
+      if (weeklyServices) {
+        weeklyServices.innerHTML = '<p class="muted">No fue posible consultar los servicios.</p>';
+      }
+
+      if (monthlyServices) {
+        monthlyServices.innerHTML = '<p class="muted">No fue posible consultar los servicios.</p>';
+      }
+
       return;
     }
 
@@ -662,7 +782,7 @@
       0
     );
 
-    // ACTUALIZAR TARJETAS
+    // ACTUALIZAR TARJETAS SEMANALES Y MENSUALES
     $('report-weekly-income').textContent = money(weeklyIncome);
     $('report-weekly-count').textContent = weeklyBookings.length;
     $('report-monthly-income').textContent = money(monthlyIncome);
@@ -727,6 +847,10 @@
       item.append(details);
       dailyList.append(item);
     });
+
+    // MOSTRAR GANANCIAS POR SERVICIO
+    renderServicesReport('report-weekly-services', weeklyBookings);
+    renderServicesReport('report-monthly-services', monthlyBookings);
 
     setMessage(
       message,
