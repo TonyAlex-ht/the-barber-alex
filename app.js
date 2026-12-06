@@ -10,6 +10,7 @@
   };
 
   const setMessage = (el, msg, kind='') => {
+    if (!el) return;
     el.textContent = msg || '';
     el.className = `message ${kind}`.trim();
   };
@@ -24,8 +25,15 @@
       maximumFractionDigits: 0
     }).format(Number(amount) || 0);
 
+  const formatDate = (date) => {
+    if (!date) return '';
+    const [year, month, day] = date.split('-');
+    return `${day}/${month}/${year}`;
+  };
+
   let selectedTime = null;
   let realtimeChannel = null;
+  let historyCache = [];
 
   $('year').textContent = new Date().getFullYear();
   $('appointment-date').min = todayLocal();
@@ -33,6 +41,11 @@
   $('admin-date').value = todayLocal();
   $('block-date').min = todayLocal();
   $('block-date').value = todayLocal();
+
+  // FECHAS INICIALES DEL HISTORIAL: MES ACTUAL
+  const firstDayOfMonth = `${todayLocal().slice(0,7)}-01`;
+  if ($('history-start')) $('history-start').value = firstDayOfMonth;
+  if ($('history-end')) $('history-end').value = todayLocal();
 
   if (!client) {
     setMessage($('booking-message'), 'Falta configurar la conexión con Supabase. Revisa config.js.', 'error');
@@ -248,6 +261,7 @@
     $('login-panel').classList.add('hidden');
     $('dashboard').classList.remove('hidden');
     await refreshAdmin();
+    await loadHistory();
     subscribeRealtime();
   }
 
@@ -396,6 +410,7 @@
 
     setMessage($('admin-message'), 'Cita marcada como atendida.', 'success');
     await refreshAdmin();
+    await loadHistory();
   }
 
   // CANCELAR CITA
@@ -416,7 +431,141 @@
     setMessage($('admin-message'), 'Cita cancelada.', 'success');
     await refreshAdmin();
     await loadSlots();
+    await loadHistory();
   }
+
+  // ==========================================
+  // HISTORIAL DE CITAS
+  // ==========================================
+
+  // CONSULTAR HISTORIAL EN SUPABASE
+  async function loadHistory() {
+    const start = $('history-start')?.value || '';
+    const end = $('history-end')?.value || '';
+    const status = $('history-status')?.value || 'all';
+
+    const message = $('history-message');
+    const list = $('history-list');
+
+    if (!message || !list) return;
+
+    if (start && end && start > end) {
+      historyCache = [];
+      renderHistory();
+      setMessage(message, 'La fecha inicial no puede ser posterior a la fecha final.', 'error');
+      return;
+    }
+
+    setMessage(message, 'Consultando historial…');
+    list.innerHTML = '<p class="muted">Cargando citas…</p>';
+
+    let query = client
+      .from('bookings')
+      .select('id,customer_name,phone,service,appointment_date,start_time,address,status,beard_addon,eyebrows_addon,total_price')
+      .order('appointment_date', { ascending: false })
+      .order('start_time', { ascending: false })
+      .limit(500);
+
+    if (start) query = query.gte('appointment_date', start);
+    if (end) query = query.lte('appointment_date', end);
+    if (status !== 'all') query = query.eq('status', status);
+
+    const { data, error } = await query;
+
+    if (error) {
+      historyCache = [];
+      list.innerHTML = '';
+      setMessage(message, `No se pudo cargar el historial: ${readableError(error)}`, 'error');
+      return;
+    }
+
+    historyCache = data || [];
+    renderHistory();
+
+    setMessage(
+      message,
+      `${historyCache.length} cita(s) encontradas${historyCache.length === 500 ? '. Se muestran hasta 500 registros.' : '.'}`,
+      'success'
+    );
+  }
+
+  // MOSTRAR Y BUSCAR EN EL HISTORIAL
+  function renderHistory() {
+    const list = $('history-list');
+    if (!list) return;
+
+    const search = ($('history-search')?.value || '').trim().toLowerCase();
+
+    const filtered = historyCache.filter(b => {
+      const text = [
+        b.customer_name,
+        b.phone,
+        b.service,
+        b.address,
+        b.status
+      ].filter(Boolean).join(' ').toLowerCase();
+
+      return text.includes(search);
+    });
+
+    list.innerHTML = '';
+
+    if (!filtered.length) {
+      const empty = document.createElement('p');
+      empty.className = 'muted';
+      empty.textContent = search
+        ? 'No se encontraron citas con esa búsqueda.'
+        : 'No hay citas para los filtros seleccionados.';
+      list.append(empty);
+      return;
+    }
+
+    filtered.forEach(b => {
+      const item = document.createElement('article');
+      item.className = 'booking-item';
+
+      const details = document.createElement('div');
+
+      const title = document.createElement('strong');
+      title.textContent = `${formatDate(b.appointment_date)} · ${String(b.start_time).slice(0,5)} · ${b.customer_name || 'Sin nombre'}`;
+
+      const extras = [];
+      if (b.beard_addon) extras.push('Perfilado de barba (+$40)');
+      if (b.eyebrows_addon) extras.push('Perfilado de cejas (+$25)');
+
+      const info = document.createElement('small');
+      info.textContent = [
+        b.service,
+        b.phone,
+        ...extras,
+        b.address,
+        `Total: ${money(b.total_price)}`
+      ].filter(Boolean).join(' · ');
+
+      const status = document.createElement('small');
+      status.className = 'status';
+
+      if (b.status === 'reservada') {
+        status.textContent = 'Reservada';
+      } else if (b.status === 'atendida') {
+        status.textContent = 'Atendida';
+      } else {
+        status.textContent = 'Cancelada';
+      }
+
+      details.append(title, info, status);
+      item.append(details);
+      list.append(item);
+    });
+  }
+
+  // EVENTOS DE LOS FILTROS DEL HISTORIAL
+  $('history-start')?.addEventListener('change', loadHistory);
+  $('history-end')?.addEventListener('change', loadHistory);
+  $('history-status')?.addEventListener('change', loadHistory);
+
+  // La búsqueda se realiza sobre los resultados ya consultados
+  $('history-search')?.addEventListener('input', renderHistory);
 
   // HORARIOS BLOQUEADOS
   async function loadBlocked() {
@@ -436,7 +585,7 @@
       return;
     }
 
-    if (!data.length) {
+    if (!data?.length) {
       box.innerHTML = '<p class="muted">No hay horarios bloqueados.</p>';
       return;
     }
@@ -508,7 +657,10 @@
         event: '*',
         schema: 'public',
         table: 'bookings'
-      }, () => refreshAdmin())
+      }, () => {
+        refreshAdmin();
+        loadHistory();
+      })
       .on('postgres_changes', {
         event: '*',
         schema: 'public',
