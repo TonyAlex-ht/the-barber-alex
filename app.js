@@ -9,14 +9,14 @@
     return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
   };
 
-  const setMessage = (el, msg, kind='') => {
+  const setMessage = (el, msg, kind = '') => {
     if (!el) return;
     el.textContent = msg || '';
     el.className = `message ${kind}`.trim();
   };
 
   const readableError = (err) =>
-    (err?.message || 'Ocurrió un problema. Intenta de nuevo.').replace(/^.*?: /,'');
+    (err?.message || 'Ocurrió un problema. Intenta de nuevo.').replace(/^.*?: /, '');
 
   const money = (amount) =>
     new Intl.NumberFormat('es-MX', {
@@ -43,12 +43,17 @@
   $('block-date').value = todayLocal();
 
   // FECHAS INICIALES DEL HISTORIAL
-  const firstDayOfMonth = `${todayLocal().slice(0,7)}-01`;
+  const firstDayOfMonth = `${todayLocal().slice(0, 7)}-01`;
+
   if ($('history-start')) $('history-start').value = firstDayOfMonth;
   if ($('history-end')) $('history-end').value = todayLocal();
 
   if (!client) {
-    setMessage($('booking-message'), 'Falta configurar la conexión con Supabase. Revisa config.js.', 'error');
+    setMessage(
+      $('booking-message'),
+      'Falta configurar la conexión con Supabase. Revisa config.js.',
+      'error'
+    );
     $('book-button').disabled = true;
     return;
   }
@@ -58,9 +63,12 @@
 
   function calculateTotal() {
     let total = 100;
+
     if ($('beard-addon').checked) total += 40;
     if ($('eyebrows-addon').checked) total += 25;
+
     $('total-preview').textContent = money(total);
+
     return total;
   }
 
@@ -77,6 +85,7 @@
   // HORARIOS DISPONIBLES
   async function loadSlots() {
     const date = $('appointment-date').value;
+
     selectedTime = null;
     $('selected-time').value = '';
 
@@ -88,7 +97,9 @@
       return;
     }
 
-    const { data, error } = await client.rpc('available_slots', { p_date: date });
+    const { data, error } = await client.rpc('available_slots', {
+      p_date: date
+    });
 
     if (error) {
       container.innerHTML = '<p class="muted">No se pudo consultar la disponibilidad. Intenta más tarde.</p>';
@@ -104,14 +115,18 @@
     container.innerHTML = '';
 
     data.forEach(row => {
-      const time = String(row.slot_time).slice(0,5);
+      const time = String(row.slot_time).slice(0, 5);
+
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'slot-button';
       btn.textContent = time;
 
       btn.addEventListener('click', () => {
-        container.querySelectorAll('.slot-button').forEach(b => b.classList.remove('selected'));
+        container.querySelectorAll('.slot-button').forEach(b =>
+          b.classList.remove('selected')
+        );
+
         btn.classList.add('selected');
         selectedTime = time;
         $('selected-time').value = time;
@@ -145,7 +160,9 @@
       p_service: service.value,
       p_appointment_date: $('appointment-date').value,
       p_start_time: selectedTime,
-      p_address: service.value === 'Corte a domicilio' ? $('address').value.trim() : null,
+      p_address: service.value === 'Corte a domicilio'
+        ? $('address').value.trim()
+        : null,
       p_beard_addon: $('beard-addon').checked,
       p_eyebrows_addon: $('eyebrows-addon').checked
     };
@@ -165,9 +182,10 @@
 
     const confirmation = data?.[0]?.confirmation || 'Reservación recibida';
     const id = data?.[0]?.booking_id;
-    const folio = id ? id.slice(0,8).toUpperCase() : 'Sin folio';
+    const folio = id ? id.slice(0, 8).toUpperCase() : 'Sin folio';
 
     const extras = [];
+
     if (payload.p_beard_addon) extras.push('Perfilado de barba (+$40)');
     if (payload.p_eyebrows_addon) extras.push('Perfilado de cejas (+$25)');
 
@@ -185,7 +203,9 @@
       `Nombre: ${payload.p_customer_name}`,
       `Teléfono: ${payload.p_phone}`,
       `Servicio: ${payload.p_service}`,
-      ...(extras.length ? [`Servicios adicionales: ${extras.join(', ')}`] : ['Servicios adicionales: Ninguno']),
+      ...(extras.length
+        ? [`Servicios adicionales: ${extras.join(', ')}`]
+        : ['Servicios adicionales: Ninguno']),
       `Fecha: ${payload.p_appointment_date}`,
       `Hora: ${selectedTime}`,
       `Total: ${money(total)}`,
@@ -196,7 +216,10 @@
     ].join('\n');
 
     const whatsappLink = document.createElement('a');
-    whatsappLink.href = `https://wa.me/529511212559?text=${encodeURIComponent(whatsappMessage)}`;
+
+    whatsappLink.href =
+      `https://wa.me/529511212559?text=${encodeURIComponent(whatsappMessage)}`;
+
     whatsappLink.target = '_blank';
     whatsappLink.rel = 'noopener noreferrer';
     whatsappLink.textContent = 'Confirmar por WhatsApp';
@@ -216,6 +239,7 @@
     $('appointment-date').value = payload.p_appointment_date;
     $('address-wrap').classList.add('hidden');
     $('address').required = false;
+
     calculateTotal();
 
     await loadSlots();
@@ -226,11 +250,14 @@
 
   $('admin-open').addEventListener('click', async () => {
     modal.classList.remove('hidden');
+
     const { data: { session } } = await client.auth.getSession();
+
     if (session) await enterDashboard();
   });
 
   $('admin-close').addEventListener('click', closeAdmin);
+
   modal.addEventListener('click', e => {
     if (e.target === modal) closeAdmin();
   });
@@ -250,18 +277,20 @@
     if (error || data !== true) {
       await client.auth.signOut();
       showLogin();
+
       setMessage(
         $('login-message'),
         'Esta cuenta no tiene permisos de administrador. Revisa que su usuario esté registrado en admin_users.',
         'error'
       );
+
       return;
     }
 
     $('login-panel').classList.add('hidden');
     $('dashboard').classList.remove('hidden');
 
-    // CREAR EL MÓDULO DE GASTOS ANTES DE CARGAR LOS DATOS
+    // CREAR Y CONECTAR EL MÓDULO DE GASTOS
     ensureExpensePanel();
     setupExpenseForm();
 
@@ -275,6 +304,7 @@
 
   $('login-form').addEventListener('submit', async e => {
     e.preventDefault();
+
     setMessage($('login-message'), 'Verificando acceso…');
 
     const { error } = await client.auth.signInWithPassword({
@@ -292,9 +322,12 @@
 
   $('logout-button').addEventListener('click', async () => {
     if (realtimeChannel) await client.removeChannel(realtimeChannel);
+
     realtimeChannel = null;
+
     await client.auth.signOut();
     showLogin();
+
     setMessage($('login-message'), 'Sesión cerrada.', 'success');
   });
 
@@ -309,6 +342,7 @@
   // RESUMEN Y LISTA DE CITAS
   async function refreshAdmin() {
     const date = $('admin-date').value;
+
     setMessage($('admin-message'), 'Actualizando…');
 
     const { data, error } = await client
@@ -326,6 +360,7 @@
 
     const reserved = bookings.filter(b => b.status === 'reservada').length;
     const attended = bookings.filter(b => b.status === 'atendida').length;
+
     const income = bookings
       .filter(b => b.status === 'atendida')
       .reduce((sum, b) => sum + Number(b.total_price || 0), 0);
@@ -335,7 +370,11 @@
     $('summary-reserved').textContent = reserved;
     $('summary-attended').textContent = attended;
 
-    setMessage($('admin-message'), `${bookings.length} cita(s) para esta fecha.`, 'success');
+    setMessage(
+      $('admin-message'),
+      `${bookings.length} cita(s) para esta fecha.`,
+      'success'
+    );
 
     const list = $('booking-list');
     list.innerHTML = '';
@@ -351,13 +390,15 @@
       const details = document.createElement('div');
 
       const title = document.createElement('strong');
-      title.textContent = `${String(b.start_time).slice(0,5)} · ${b.customer_name}`;
+      title.textContent = `${String(b.start_time).slice(0, 5)} · ${b.customer_name}`;
 
       const extras = [];
+
       if (b.beard_addon) extras.push('Perfilado de barba');
       if (b.eyebrows_addon) extras.push('Perfilado de cejas');
 
       const info = document.createElement('small');
+
       info.textContent = [
         b.service,
         b.phone,
@@ -408,7 +449,9 @@
 
   // MARCAR CITA COMO ATENDIDA
   async function markAttended(id) {
-    if (!confirm('¿Confirmas que esta cita ya fue atendida? Se sumará al ingreso del día.')) return;
+    if (!confirm('¿Confirmas que esta cita ya fue atendida? Se sumará al ingreso del día.')) {
+      return;
+    }
 
     const { error } = await client
       .from('bookings')
@@ -422,6 +465,7 @@
     }
 
     setMessage($('admin-message'), 'Cita marcada como atendida.', 'success');
+
     await refreshAdmin();
     await loadHistory();
     await loadEarningsReport();
@@ -430,7 +474,9 @@
 
   // CANCELAR CITA
   async function cancelBooking(id) {
-    if (!confirm('¿Deseas cancelar esta cita? El horario volverá a estar disponible.')) return;
+    if (!confirm('¿Deseas cancelar esta cita? El horario volverá a estar disponible.')) {
+      return;
+    }
 
     const { error } = await client
       .from('bookings')
@@ -444,6 +490,7 @@
     }
 
     setMessage($('admin-message'), 'Cita cancelada.', 'success');
+
     await refreshAdmin();
     await loadSlots();
     await loadHistory();
@@ -465,7 +512,13 @@
     if (start && end && start > end) {
       historyCache = [];
       renderHistory();
-      setMessage(message, 'La fecha inicial no puede ser posterior a la fecha final.', 'error');
+
+      setMessage(
+        message,
+        'La fecha inicial no puede ser posterior a la fecha final.',
+        'error'
+      );
+
       return;
     }
 
@@ -488,11 +541,18 @@
     if (error) {
       historyCache = [];
       list.innerHTML = '';
-      setMessage(message, `No se pudo cargar el historial: ${readableError(error)}`, 'error');
+
+      setMessage(
+        message,
+        `No se pudo cargar el historial: ${readableError(error)}`,
+        'error'
+      );
+
       return;
     }
 
     historyCache = data || [];
+
     renderHistory();
 
     setMessage(
@@ -513,6 +573,7 @@
       const empty = document.createElement('p');
       empty.className = 'muted';
       empty.textContent = 'No hay citas para los filtros seleccionados.';
+
       list.append(empty);
       return;
     }
@@ -524,13 +585,17 @@
       const details = document.createElement('div');
 
       const title = document.createElement('strong');
-      title.textContent = `${formatDate(b.appointment_date)} · ${String(b.start_time).slice(0,5)} · ${b.customer_name || 'Sin nombre'}`;
+
+      title.textContent =
+        `${formatDate(b.appointment_date)} · ${String(b.start_time).slice(0, 5)} · ${b.customer_name || 'Sin nombre'}`;
 
       const extras = [];
+
       if (b.beard_addon) extras.push('Perfilado de barba (+$40)');
       if (b.eyebrows_addon) extras.push('Perfilado de cejas (+$25)');
 
       const info = document.createElement('small');
+
       info.textContent = [
         b.service,
         b.phone,
@@ -561,33 +626,29 @@
   $('history-status')?.addEventListener('change', loadHistory);
   $('history-button')?.addEventListener('click', loadHistory);
 
-  // ==========================================
   // FUNCIONES DE FECHAS
-  // ==========================================
-
   function changeDate(dateString, days) {
     const [year, month, day] = dateString.split('-').map(Number);
     const date = new Date(year, month - 1, day);
+
     date.setDate(date.getDate() + days);
 
-    return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
   }
 
   function getMonday(dateString) {
     const [year, month, day] = dateString.split('-').map(Number);
     const date = new Date(year, month - 1, day);
+
     const weekday = date.getDay();
     const difference = weekday === 0 ? -6 : 1 - weekday;
 
     date.setDate(date.getDate() + difference);
 
-    return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
   }
 
-  // ==========================================
   // REPORTE DE GANANCIAS SEMANAL Y MENSUAL
-  // ==========================================
-
   function calculateServices(bookings) {
     const result = {
       'Corte clásico': { count: 0, income: 0 },
@@ -631,6 +692,7 @@
     if (!container) return;
 
     const services = calculateServices(bookings);
+
     const totalIncome = bookings.reduce(
       (sum, b) => sum + Number(b.total_price || 0),
       0
@@ -715,10 +777,13 @@
     const weekStart = getMonday(referenceDate);
     const weekEnd = changeDate(weekStart, 6);
 
-    const monthStart = `${referenceDate.slice(0,7)}-01`;
+    const monthStart = `${referenceDate.slice(0, 7)}-01`;
+
     const [year, month] = referenceDate.split('-').map(Number);
     const lastDay = new Date(year, month, 0).getDate();
-    const monthEnd = `${referenceDate.slice(0,7)}-${String(lastDay).padStart(2,'0')}`;
+
+    const monthEnd =
+      `${referenceDate.slice(0, 7)}-${String(lastDay).padStart(2, '0')}`;
 
     const queryStart = weekStart < monthStart ? weekStart : monthStart;
     const queryEnd = weekEnd > monthEnd ? weekEnd : monthEnd;
@@ -733,15 +798,24 @@
 
     if (error) {
       console.error('Error en reporte de ganancias:', error);
-      setMessage(message, `No se pudo cargar el reporte: ${readableError(error)}`, 'error');
-      dailyList.innerHTML = '<p class="muted">No fue posible consultar las ganancias.</p>';
+
+      setMessage(
+        message,
+        `No se pudo cargar el reporte: ${readableError(error)}`,
+        'error'
+      );
+
+      dailyList.innerHTML =
+        '<p class="muted">No fue posible consultar las ganancias.</p>';
 
       if (weeklyServices) {
-        weeklyServices.innerHTML = '<p class="muted">No fue posible consultar los servicios.</p>';
+        weeklyServices.innerHTML =
+          '<p class="muted">No fue posible consultar los servicios.</p>';
       }
 
       if (monthlyServices) {
-        monthlyServices.innerHTML = '<p class="muted">No fue posible consultar los servicios.</p>';
+        monthlyServices.innerHTML =
+          '<p class="muted">No fue posible consultar los servicios.</p>';
       }
 
       return;
@@ -771,13 +845,26 @@
       0
     );
 
-    $('report-weekly-income').textContent = money(weeklyIncome);
-    $('report-weekly-count').textContent = weeklyBookings.length;
-    $('report-monthly-income').textContent = money(monthlyIncome);
-    $('report-monthly-count').textContent = monthlyBookings.length;
+    if ($('report-weekly-income')) {
+      $('report-weekly-income').textContent = money(weeklyIncome);
+    }
 
-    $('report-week-range').textContent =
-      `${formatDate(weekStart)} al ${formatDate(weekEnd)}`;
+    if ($('report-weekly-count')) {
+      $('report-weekly-count').textContent = weeklyBookings.length;
+    }
+
+    if ($('report-monthly-income')) {
+      $('report-monthly-income').textContent = money(monthlyIncome);
+    }
+
+    if ($('report-monthly-count')) {
+      $('report-monthly-count').textContent = monthlyBookings.length;
+    }
+
+    if ($('report-week-range')) {
+      $('report-week-range').textContent =
+        `${formatDate(weekStart)} al ${formatDate(weekEnd)}`;
+    }
 
     const days = [
       'Lunes',
@@ -850,19 +937,23 @@
   // CONTROL DE GASTOS Y UTILIDAD NETA
   // ==========================================
 
-  // CREAR SECCIÓN INDEPENDIENTE DE GASTOS
-  // IMPORTANTE: SE USA UN DIV, NO UN FORMULARIO,
-  // PARA EVITAR QUE SE ENVÍE EL FORMULARIO DE RESERVACIONES.
+  // CREAR O RECONSTRUIR EL PANEL DE GASTOS
   function ensureExpensePanel() {
-    if ($('expenses-panel')) return;
-
     const dashboard = $('dashboard');
     if (!dashboard) return;
 
-    const panel = document.createElement('section');
-    panel.className = 'history-panel';
-    panel.id = 'expenses-panel';
+    let panel = $('expenses-panel');
 
+    if (!panel) {
+      panel = document.createElement('section');
+      panel.id = 'expenses-panel';
+      panel.className = 'history-panel';
+      dashboard.appendChild(panel);
+    }
+
+    // IMPORTANTE:
+    // Aunque el panel ya exista, se reconstruye su contenido.
+    // Esto garantiza que estén disponibles todos los elementos.
     panel.innerHTML = `
       <div class="history-heading">
         <div>
@@ -875,7 +966,6 @@
       </div>
 
       <div class="summary-grid">
-
         <div class="summary-card">
           <span>Ingresos semanales</span>
           <strong id="expense-week-income">$0</strong>
@@ -905,7 +995,6 @@
           <span>Utilidad neta mensual</span>
           <strong id="expense-month-net">$0</strong>
         </div>
-
       </div>
 
       <h3>Registrar un gasto</h3>
@@ -985,10 +1074,6 @@
       </p>
     `;
 
-    // Se agrega directamente al panel privado.
-    // Así no queda dentro del formulario público de reservaciones.
-    dashboard.appendChild(panel);
-
     $('expense-date').value = todayLocal();
   }
 
@@ -1000,7 +1085,8 @@
     list.innerHTML = '';
 
     if (!expenses.length) {
-      list.innerHTML = '<p class="muted">No hay gastos registrados en este periodo.</p>';
+      list.innerHTML =
+        '<p class="muted">No hay gastos registrados en este periodo.</p>';
       return;
     }
 
@@ -1011,7 +1097,8 @@
       const details = document.createElement('div');
 
       const title = document.createElement('strong');
-      title.textContent = `${formatDate(expense.expense_date)} · ${expense.category}`;
+      title.textContent =
+        `${formatDate(expense.expense_date)} · ${expense.category}`;
 
       const description = document.createElement('small');
       description.textContent = expense.description || 'Sin descripción';
@@ -1030,25 +1117,50 @@
       del.textContent = 'Eliminar';
 
       del.addEventListener('click', async () => {
-        if (!confirm(`¿Deseas eliminar este gasto de ${money(expense.amount)}?`)) return;
+        if (!confirm(`¿Deseas eliminar este gasto de ${money(expense.amount)}?`)) {
+          return;
+        }
 
         del.disabled = true;
         del.textContent = 'Eliminando...';
 
-        const { error } = await client
-          .from('barber_expenses')
-          .delete()
-          .eq('id', expense.id);
+        try {
+          const { error } = await client
+            .from('barber_expenses')
+            .delete()
+            .eq('id', expense.id);
 
-        if (error) {
+          if (error) {
+            del.disabled = false;
+            del.textContent = 'Eliminar';
+
+            setMessage(
+              $('expense-message'),
+              readableError(error),
+              'error'
+            );
+
+            return;
+          }
+
+          setMessage(
+            $('expense-message'),
+            'Gasto eliminado correctamente.',
+            'success'
+          );
+
+          await loadExpenseReport();
+
+        } catch (error) {
           del.disabled = false;
           del.textContent = 'Eliminar';
-          setMessage($('expense-message'), readableError(error), 'error');
-          return;
-        }
 
-        setMessage($('expense-message'), 'Gasto eliminado correctamente.', 'success');
-        await loadExpenseReport();
+          setMessage(
+            $('expense-message'),
+            readableError(error),
+            'error'
+          );
+        }
       });
 
       item.append(details, del);
@@ -1058,207 +1170,259 @@
 
   // CONSULTAR INGRESOS, GASTOS Y UTILIDAD
   async function loadExpenseReport() {
-    if (!$('expenses-panel')) return;
+    const panel = $('expenses-panel');
+
+    if (!panel) return;
 
     const referenceDate = $('admin-date')?.value || todayLocal();
+
     if (!referenceDate) return;
 
     const weekStart = getMonday(referenceDate);
     const weekEnd = changeDate(weekStart, 6);
 
     const monthStart = `${referenceDate.slice(0, 7)}-01`;
+
     const [year, month] = referenceDate.split('-').map(Number);
     const lastDay = new Date(year, month, 0).getDate();
-    const monthEnd = `${referenceDate.slice(0, 7)}-${String(lastDay).padStart(2, '0')}`;
+
+    const monthEnd =
+      `${referenceDate.slice(0, 7)}-${String(lastDay).padStart(2, '0')}`;
 
     const queryStart = weekStart < monthStart ? weekStart : monthStart;
     const queryEnd = weekEnd > monthEnd ? weekEnd : monthEnd;
 
-    setMessage($('expense-message'), 'Actualizando información financiera...');
+    setMessage(
+      $('expense-message'),
+      'Actualizando información financiera...'
+    );
 
-    const [bookingResult, expenseResult] = await Promise.all([
-      client
-        .from('bookings')
-        .select('appointment_date,total_price,status')
-        .gte('appointment_date', queryStart)
-        .lte('appointment_date', queryEnd)
-        .eq('status', 'atendida')
-        .limit(5000),
+    try {
+      const [bookingResult, expenseResult] = await Promise.all([
+        client
+          .from('bookings')
+          .select('appointment_date,total_price,status')
+          .gte('appointment_date', queryStart)
+          .lte('appointment_date', queryEnd)
+          .eq('status', 'atendida')
+          .limit(5000),
 
-      client
-        .from('barber_expenses')
-        .select('id,expense_date,category,description,amount')
-        .gte('expense_date', queryStart)
-        .lte('expense_date', queryEnd)
-        .order('expense_date', { ascending: false })
-        .limit(5000)
-    ]);
+        client
+          .from('barber_expenses')
+          .select('id,expense_date,category,description,amount')
+          .gte('expense_date', queryStart)
+          .lte('expense_date', queryEnd)
+          .order('expense_date', { ascending: false })
+          .limit(5000)
+      ]);
 
-    if (bookingResult.error || expenseResult.error) {
-      const error = bookingResult.error || expenseResult.error;
-      console.error('Error en control financiero:', error);
+      if (bookingResult.error || expenseResult.error) {
+        const error = bookingResult.error || expenseResult.error;
+
+        console.error('Error en control financiero:', error);
+
+        setMessage(
+          $('expense-message'),
+          `No se pudo cargar la información: ${readableError(error)}`,
+          'error'
+        );
+
+        return;
+      }
+
+      const bookings = bookingResult.data || [];
+      const expenses = expenseResult.data || [];
+
+      const weeklyBookings = bookings.filter(b =>
+        b.appointment_date >= weekStart &&
+        b.appointment_date <= weekEnd
+      );
+
+      const monthlyBookings = bookings.filter(b =>
+        b.appointment_date >= monthStart &&
+        b.appointment_date <= monthEnd
+      );
+
+      const weeklyExpenses = expenses.filter(e =>
+        e.expense_date >= weekStart &&
+        e.expense_date <= weekEnd
+      );
+
+      const monthlyExpenses = expenses.filter(e =>
+        e.expense_date >= monthStart &&
+        e.expense_date <= monthEnd
+      );
+
+      const sumBookings = rows =>
+        rows.reduce((sum, row) => sum + Number(row.total_price || 0), 0);
+
+      const sumExpenses = rows =>
+        rows.reduce((sum, row) => sum + Number(row.amount || 0), 0);
+
+      const weeklyIncome = sumBookings(weeklyBookings);
+      const monthlyIncome = sumBookings(monthlyBookings);
+
+      const weeklyExpenseTotal = sumExpenses(weeklyExpenses);
+      const monthlyExpenseTotal = sumExpenses(monthlyExpenses);
+
+      const weeklyNet = weeklyIncome - weeklyExpenseTotal;
+      const monthlyNet = monthlyIncome - monthlyExpenseTotal;
+
+      // ACTUALIZAR LOS IMPORTES SOLO SI EXISTEN LOS ELEMENTOS
+      const values = {
+        'expense-week-income': money(weeklyIncome),
+        'expense-week-total': money(weeklyExpenseTotal),
+        'expense-week-net': money(weeklyNet),
+        'expense-month-income': money(monthlyIncome),
+        'expense-month-total': money(monthlyExpenseTotal),
+        'expense-month-net': money(monthlyNet)
+      };
+
+      Object.entries(values).forEach(([id, value]) => {
+        const element = $(id);
+        if (element) element.textContent = value;
+      });
+
+      const periodLabel = $('expense-period-label');
+
+      if (periodLabel) {
+        periodLabel.textContent =
+          `Semana: ${formatDate(weekStart)} al ${formatDate(weekEnd)} · Mes: ${formatDate(monthStart)} al ${formatDate(monthEnd)}`;
+      }
+
+      renderExpenseList(expenses);
 
       setMessage(
         $('expense-message'),
-        `No se pudo cargar la información: ${readableError(error)}`,
+        `${expenses.length} gasto(s) registrado(s) en el periodo consultado.`,
+        'success'
+      );
+
+    } catch (error) {
+      console.error('Error inesperado en el reporte financiero:', error);
+
+      setMessage(
+        $('expense-message'),
+        `No se pudo actualizar la información: ${readableError(error)}`,
         'error'
       );
+    }
+  }
+
+  // REGISTRAR GASTOS MEDIANTE EVENTO DELEGADO
+  function setupExpenseForm() {
+    const dashboard = $('dashboard');
+
+    if (!dashboard || dashboard.dataset.expenseEvents === 'true') {
       return;
     }
 
-    const bookings = bookingResult.data || [];
-    const expenses = expenseResult.data || [];
+    dashboard.dataset.expenseEvents = 'true';
 
-    const weeklyBookings = bookings.filter(b =>
-      b.appointment_date >= weekStart && b.appointment_date <= weekEnd
-    );
+    dashboard.addEventListener('click', async (event) => {
+      const target = event.target;
 
-    const monthlyBookings = bookings.filter(b =>
-      b.appointment_date >= monthStart && b.appointment_date <= monthEnd
-    );
+      // BOTÓN GUARDAR GASTO
+      if (target.id === 'expense-submit') {
+        event.preventDefault();
 
-    const weeklyExpenses = expenses.filter(e =>
-      e.expense_date >= weekStart && e.expense_date <= weekEnd
-    );
+        const button = target;
 
-    const monthlyExpenses = expenses.filter(e =>
-      e.expense_date >= monthStart && e.expense_date <= monthEnd
-    );
+        if (button.disabled) return;
 
-    const sumBookings = rows =>
-      rows.reduce((sum, row) => sum + Number(row.total_price || 0), 0);
+        const amount = Number($('expense-amount')?.value);
+        const date = $('expense-date')?.value;
+        const category = $('expense-category')?.value;
+        const description =
+          $('expense-description')?.value.trim() || null;
 
-    const sumExpenses = rows =>
-      rows.reduce((sum, row) => sum + Number(row.amount || 0), 0);
+        const message = $('expense-message');
 
-    const weeklyIncome = sumBookings(weeklyBookings);
-    const monthlyIncome = sumBookings(monthlyBookings);
-    const weeklyExpenseTotal = sumExpenses(weeklyExpenses);
-    const monthlyExpenseTotal = sumExpenses(monthlyExpenses);
-
-    // CALCULAR UTILIDAD NETA
-    const weeklyNet = weeklyIncome - weeklyExpenseTotal;
-    const monthlyNet = monthlyIncome - monthlyExpenseTotal;
-
-    $('expense-week-income').textContent = money(weeklyIncome);
-    $('expense-week-total').textContent = money(weeklyExpenseTotal);
-    $('expense-week-net').textContent = money(weeklyNet);
-
-    $('expense-month-income').textContent = money(monthlyIncome);
-    $('expense-month-total').textContent = money(monthlyExpenseTotal);
-    $('expense-month-net').textContent = money(monthlyNet);
-
-    $('expense-period-label').textContent =
-      `Semana: ${formatDate(weekStart)} al ${formatDate(weekEnd)} · Mes: ${formatDate(monthStart)} al ${formatDate(monthEnd)}`;
-
-    renderExpenseList(expenses);
-
-    setMessage(
-      $('expense-message'),
-      `${expenses.length} gasto(s) registrado(s) en el periodo consultado.`,
-      'success'
-    );
-  }
-
-  // REGISTRAR GASTOS MEDIANTE CLIC
-  function setupExpenseForm() {
-    const button = $('expense-submit');
-
-    if (!button || button.dataset.initialized === 'true') return;
-
-    button.dataset.initialized = 'true';
-
-    button.addEventListener('click', async () => {
-
-      const amount = Number($('expense-amount').value);
-      const date = $('expense-date').value;
-      const category = $('expense-category').value;
-
-      if (!date) {
-        setMessage(
-          $('expense-message'),
-          'Selecciona la fecha del gasto.',
-          'error'
-        );
-        return;
-      }
-
-      if (!Number.isFinite(amount) || amount <= 0) {
-        setMessage(
-          $('expense-message'),
-          'Escribe un importe válido mayor que cero.',
-          'error'
-        );
-        return;
-      }
-
-      if (!category) {
-        setMessage(
-          $('expense-message'),
-          'Selecciona una categoría.',
-          'error'
-        );
-        return;
-      }
-
-      button.disabled = true;
-      button.textContent = 'Guardando...';
-
-      const payload = {
-        expense_date: date,
-        category: category,
-        description: $('expense-description').value.trim() || null,
-        amount: amount
-      };
-
-      try {
-        const { error } = await client
-          .from('barber_expenses')
-          .insert(payload);
-
-        if (error) {
-          console.error('Error al guardar gasto:', error);
-
-          setMessage(
-            $('expense-message'),
-            `No se pudo guardar el gasto: ${readableError(error)}`,
-            'error'
-          );
-
+        if (!date) {
+          setMessage(message, 'Selecciona la fecha del gasto.', 'error');
           return;
         }
 
-        $('expense-description').value = '';
-        $('expense-amount').value = '';
-        $('expense-date').value = date;
+        if (!Number.isFinite(amount) || amount <= 0) {
+          setMessage(
+            message,
+            'Escribe un importe válido mayor que cero.',
+            'error'
+          );
+          return;
+        }
 
-        setMessage(
-          $('expense-message'),
-          'Gasto registrado correctamente.',
-          'success'
-        );
+        if (!category) {
+          setMessage(
+            message,
+            'Selecciona una categoría.',
+            'error'
+          );
+          return;
+        }
 
+        button.disabled = true;
+        button.textContent = 'Guardando...';
+
+        const payload = {
+          expense_date: date,
+          category,
+          description,
+          amount
+        };
+
+        try {
+          const { error } = await client
+            .from('barber_expenses')
+            .insert(payload);
+
+          if (error) {
+            console.error('Error al guardar gasto:', error);
+
+            setMessage(
+              message,
+              `No se pudo guardar el gasto: ${readableError(error)}`,
+              'error'
+            );
+
+            return;
+          }
+
+          $('expense-description').value = '';
+          $('expense-amount').value = '';
+          $('expense-date').value = date;
+
+          setMessage(
+            message,
+            'Gasto registrado correctamente.',
+            'success'
+          );
+
+          await loadExpenseReport();
+
+        } catch (error) {
+          console.error('Error inesperado al guardar gasto:', error);
+
+          setMessage(
+            message,
+            `Ocurrió un problema: ${readableError(error)}`,
+            'error'
+          );
+
+        } finally {
+          button.disabled = false;
+          button.textContent = 'Guardar gasto';
+        }
+
+        return;
+      }
+
+      // BOTÓN ACTUALIZAR GASTOS
+      if (target.id === 'expense-refresh-button') {
+        event.preventDefault();
         await loadExpenseReport();
-
-      } catch (error) {
-        console.error('Error inesperado al guardar gasto:', error);
-
-        setMessage(
-          $('expense-message'),
-          `Ocurrió un problema: ${readableError(error)}`,
-          'error'
-        );
-
-      } finally {
-        button.disabled = false;
-        button.textContent = 'Guardar gasto';
       }
     });
-
-    $('expense-refresh-button')?.addEventListener(
-      'click',
-      loadExpenseReport
-    );
   }
 
   // ==========================================
@@ -1292,7 +1456,9 @@
       row.className = 'blocked-item';
 
       const label = document.createElement('span');
-      label.textContent = `${String(b.start_time).slice(0,5)} · ${b.duration_minutes} min${b.reason ? ` · ${b.reason}` : ''}`;
+
+      label.textContent =
+        `${String(b.start_time).slice(0, 5)} · ${b.duration_minutes} min${b.reason ? ` · ${b.reason}` : ''}`;
 
       const del = document.createElement('button');
       del.type = 'button';
@@ -1337,9 +1503,15 @@
       return;
     }
 
-    setMessage($('admin-message'), 'Horario bloqueado correctamente.', 'success');
+    setMessage(
+      $('admin-message'),
+      'Horario bloqueado correctamente.',
+      'success'
+    );
+
     $('admin-date').value = $('block-date').value;
     $('block-reason').value = '';
+
     await refreshAdmin();
     await loadSlots();
     await loadEarningsReport();
@@ -1351,7 +1523,9 @@
   // ==========================================
 
   function subscribeRealtime() {
-    if (realtimeChannel) client.removeChannel(realtimeChannel);
+    if (realtimeChannel) {
+      client.removeChannel(realtimeChannel);
+    }
 
     realtimeChannel = client
       .channel('barber-admin-live')
@@ -1379,6 +1553,8 @@
   }
 
   client.auth.onAuthStateChange((_event, session) => {
-    if (!session && !modal.classList.contains('hidden')) showLogin();
+    if (!session && !modal.classList.contains('hidden')) {
+      showLogin();
+    }
   });
 })();
