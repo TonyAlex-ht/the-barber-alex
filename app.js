@@ -35,12 +35,16 @@
   let realtimeChannel = null;
   let historyCache = [];
 
-  $('year').textContent = new Date().getFullYear();
-  $('appointment-date').min = todayLocal();
-  $('appointment-date').value = todayLocal();
-  $('admin-date').value = todayLocal();
-  $('block-date').min = todayLocal();
-  $('block-date').value = todayLocal();
+  if ($('year')) $('year').textContent = new Date().getFullYear();
+  if ($('appointment-date')) {
+    $('appointment-date').min = todayLocal();
+    $('appointment-date').value = todayLocal();
+  }
+  if ($('admin-date')) $('admin-date').value = todayLocal();
+  if ($('block-date')) {
+    $('block-date').min = todayLocal();
+    $('block-date').value = todayLocal();
+  }
 
   // FECHAS INICIALES DEL HISTORIAL
   const firstDayOfMonth = `${todayLocal().slice(0, 7)}-01`;
@@ -54,7 +58,7 @@
       'Falta configurar la conexión con Supabase. Revisa config.js.',
       'error'
     );
-    $('book-button').disabled = true;
+    if ($('book-button')) $('book-button').disabled = true;
     return;
   }
 
@@ -64,30 +68,34 @@
   function calculateTotal() {
     let total = 100;
 
-    if ($('beard-addon').checked) total += 40;
-    if ($('eyebrows-addon').checked) total += 25;
+    if ($('beard-addon')?.checked) total += 40;
+    if ($('eyebrows-addon')?.checked) total += 25;
 
-    $('total-preview').textContent = money(total);
+    if ($('total-preview')) {
+      $('total-preview').textContent = money(total);
+    }
 
     return total;
   }
 
-  $('beard-addon').addEventListener('change', calculateTotal);
-  $('eyebrows-addon').addEventListener('change', calculateTotal);
+  $('beard-addon')?.addEventListener('change', calculateTotal);
+  $('eyebrows-addon')?.addEventListener('change', calculateTotal);
   calculateTotal();
 
-  service.addEventListener('change', () => {
+  service?.addEventListener('change', () => {
     const home = service.value === 'Corte a domicilio';
-    $('address-wrap').classList.toggle('hidden', !home);
-    $('address').required = home;
+    $('address-wrap')?.classList.toggle('hidden', !home);
+    if ($('address')) $('address').required = home;
   });
 
   // HORARIOS DISPONIBLES
   async function loadSlots() {
+    if (!$('appointment-date') || !$('slots')) return;
+
     const date = $('appointment-date').value;
 
     selectedTime = null;
-    $('selected-time').value = '';
+    if ($('selected-time')) $('selected-time').value = '';
 
     const container = $('slots');
     container.innerHTML = '<p class="muted">Consultando disponibilidad…</p>';
@@ -136,11 +144,11 @@
     });
   }
 
-  $('appointment-date').addEventListener('change', loadSlots);
+  $('appointment-date')?.addEventListener('change', loadSlots);
   loadSlots();
 
   // REGISTRAR RESERVACIÓN
-  $('booking-form').addEventListener('submit', async (event) => {
+  $('booking-form')?.addEventListener('submit', async (event) => {
     event.preventDefault();
 
     const msg = $('booking-message');
@@ -169,86 +177,94 @@
 
     const total = calculateTotal();
 
-    const { data, error } = await client.rpc('create_booking_v2', payload);
+    try {
+      const { data, error } = await client.rpc('create_booking_v2', payload);
 
-    button.disabled = false;
-    button.innerHTML = 'Confirmar reservación <span>→</span>';
+      button.disabled = false;
+      button.innerHTML = 'Confirmar reservación <span>→</span>';
 
-    if (error) {
-      setMessage(msg, readableError(error), 'error');
+      if (error) {
+        setMessage(msg, readableError(error), 'error');
+        await loadSlots();
+        return;
+      }
+
+      const confirmation = data?.[0]?.confirmation || 'Reservación recibida';
+      const id = data?.[0]?.booking_id;
+      const folio = id ? id.slice(0, 8).toUpperCase() : 'Sin folio';
+
+      const extras = [];
+
+      if (payload.p_beard_addon) extras.push('Perfilado de barba (+$40)');
+      if (payload.p_eyebrows_addon) extras.push('Perfilado de cejas (+$25)');
+
+      setMessage(
+        msg,
+        `${confirmation}. Tu cita quedó registrada para el ${payload.p_appointment_date} a las ${selectedTime}. Total: ${money(total)}. Folio: ${folio}. Guarda esta información.`,
+        'success'
+      );
+
+      // CONFIRMACIÓN POR WHATSAPP
+      const whatsappMessage = [
+        'Hola, The Barber Alex.',
+        'Acabo de realizar una reservación.',
+        '',
+        `Nombre: ${payload.p_customer_name}`,
+        `Teléfono: ${payload.p_phone}`,
+        `Servicio: ${payload.p_service}`,
+        ...(extras.length
+          ? [`Servicios adicionales: ${extras.join(', ')}`]
+          : ['Servicios adicionales: Ninguno']),
+        `Fecha: ${payload.p_appointment_date}`,
+        `Hora: ${selectedTime}`,
+        `Total: ${money(total)}`,
+        `Folio: ${folio}`,
+        ...(payload.p_address ? [`Dirección: ${payload.p_address}`] : []),
+        '',
+        '¡Gracias!'
+      ].join('\n');
+
+      const whatsappLink = document.createElement('a');
+
+      whatsappLink.href =
+        `https://wa.me/529511212559?text=${encodeURIComponent(whatsappMessage)}`;
+
+      whatsappLink.target = '_blank';
+      whatsappLink.rel = 'noopener noreferrer';
+      whatsappLink.textContent = 'Confirmar por WhatsApp';
+
+      whatsappLink.style.display = 'inline-block';
+      whatsappLink.style.marginTop = '14px';
+      whatsappLink.style.padding = '13px 20px';
+      whatsappLink.style.background = '#D4AF37';
+      whatsappLink.style.color = '#171717';
+      whatsappLink.style.borderRadius = '9px';
+      whatsappLink.style.fontWeight = 'bold';
+      whatsappLink.style.textDecoration = 'none';
+
+      msg.appendChild(whatsappLink);
+
+      $('booking-form').reset();
+      $('appointment-date').value = payload.p_appointment_date;
+      $('address-wrap').classList.add('hidden');
+      $('address').required = false;
+
+      calculateTotal();
+
       await loadSlots();
-      return;
+
+    } catch (error) {
+      console.error('Error al registrar reservación:', error);
+      button.disabled = false;
+      button.innerHTML = 'Confirmar reservación <span>→</span>';
+      setMessage(msg, readableError(error), 'error');
     }
-
-    const confirmation = data?.[0]?.confirmation || 'Reservación recibida';
-    const id = data?.[0]?.booking_id;
-    const folio = id ? id.slice(0, 8).toUpperCase() : 'Sin folio';
-
-    const extras = [];
-
-    if (payload.p_beard_addon) extras.push('Perfilado de barba (+$40)');
-    if (payload.p_eyebrows_addon) extras.push('Perfilado de cejas (+$25)');
-
-    setMessage(
-      msg,
-      `${confirmation}. Tu cita quedó registrada para el ${payload.p_appointment_date} a las ${selectedTime}. Total: ${money(total)}. Folio: ${folio}. Guarda esta información.`,
-      'success'
-    );
-
-    // CONFIRMACIÓN POR WHATSAPP
-    const whatsappMessage = [
-      'Hola, The Barber Alex.',
-      'Acabo de realizar una reservación.',
-      '',
-      `Nombre: ${payload.p_customer_name}`,
-      `Teléfono: ${payload.p_phone}`,
-      `Servicio: ${payload.p_service}`,
-      ...(extras.length
-        ? [`Servicios adicionales: ${extras.join(', ')}`]
-        : ['Servicios adicionales: Ninguno']),
-      `Fecha: ${payload.p_appointment_date}`,
-      `Hora: ${selectedTime}`,
-      `Total: ${money(total)}`,
-      `Folio: ${folio}`,
-      ...(payload.p_address ? [`Dirección: ${payload.p_address}`] : []),
-      '',
-      '¡Gracias!'
-    ].join('\n');
-
-    const whatsappLink = document.createElement('a');
-
-    whatsappLink.href =
-      `https://wa.me/529511212559?text=${encodeURIComponent(whatsappMessage)}`;
-
-    whatsappLink.target = '_blank';
-    whatsappLink.rel = 'noopener noreferrer';
-    whatsappLink.textContent = 'Confirmar por WhatsApp';
-
-    whatsappLink.style.display = 'inline-block';
-    whatsappLink.style.marginTop = '14px';
-    whatsappLink.style.padding = '13px 20px';
-    whatsappLink.style.background = '#D4AF37';
-    whatsappLink.style.color = '#171717';
-    whatsappLink.style.borderRadius = '9px';
-    whatsappLink.style.fontWeight = 'bold';
-    whatsappLink.style.textDecoration = 'none';
-
-    msg.appendChild(whatsappLink);
-
-    $('booking-form').reset();
-    $('appointment-date').value = payload.p_appointment_date;
-    $('address-wrap').classList.add('hidden');
-    $('address').required = false;
-
-    calculateTotal();
-
-    await loadSlots();
   });
 
   // PANEL DE ADMINISTRACIÓN
   const modal = $('admin-modal');
 
-  $('admin-open').addEventListener('click', async () => {
+  $('admin-open')?.addEventListener('click', async () => {
     modal.classList.remove('hidden');
 
     const { data: { session } } = await client.auth.getSession();
@@ -256,19 +272,19 @@
     if (session) await enterDashboard();
   });
 
-  $('admin-close').addEventListener('click', closeAdmin);
+  $('admin-close')?.addEventListener('click', closeAdmin);
 
-  modal.addEventListener('click', e => {
+  modal?.addEventListener('click', e => {
     if (e.target === modal) closeAdmin();
   });
 
   function closeAdmin() {
-    modal.classList.add('hidden');
+    modal?.classList.add('hidden');
   }
 
   function showLogin() {
-    $('login-panel').classList.remove('hidden');
-    $('dashboard').classList.add('hidden');
+    $('login-panel')?.classList.remove('hidden');
+    $('dashboard')?.classList.add('hidden');
   }
 
   async function enterDashboard() {
@@ -287,10 +303,9 @@
       return;
     }
 
-    $('login-panel').classList.add('hidden');
-    $('dashboard').classList.remove('hidden');
+    $('login-panel')?.classList.add('hidden');
+    $('dashboard')?.classList.remove('hidden');
 
-    // CREAR Y CONECTAR EL MÓDULO DE GASTOS
     ensureExpensePanel();
     setupExpenseForm();
 
@@ -302,7 +317,7 @@
     subscribeRealtime();
   }
 
-  $('login-form').addEventListener('submit', async e => {
+  $('login-form')?.addEventListener('submit', async e => {
     e.preventDefault();
 
     setMessage($('login-message'), 'Verificando acceso…');
@@ -320,7 +335,7 @@
     await enterDashboard();
   });
 
-  $('logout-button').addEventListener('click', async () => {
+  $('logout-button')?.addEventListener('click', async () => {
     if (realtimeChannel) await client.removeChannel(realtimeChannel);
 
     realtimeChannel = null;
@@ -331,13 +346,13 @@
     setMessage($('login-message'), 'Sesión cerrada.', 'success');
   });
 
-  $('admin-date').addEventListener('change', async () => {
+  $('admin-date')?.addEventListener('change', async () => {
     await refreshAdmin();
     await loadEarningsReport();
     await loadExpenseReport();
   });
 
-  $('refresh-button').addEventListener('click', refreshAdmin);
+  $('refresh-button')?.addEventListener('click', refreshAdmin);
 
   // RESUMEN Y LISTA DE CITAS
   async function refreshAdmin() {
@@ -949,11 +964,10 @@
       panel.id = 'expenses-panel';
       panel.className = 'history-panel';
       dashboard.appendChild(panel);
+    } else if (panel.parentElement !== dashboard) {
+      dashboard.appendChild(panel);
     }
 
-    // IMPORTANTE:
-    // Aunque el panel ya exista, se reconstruye su contenido.
-    // Esto garantiza que estén disponibles todos los elementos.
     panel.innerHTML = `
       <div class="history-heading">
         <div>
@@ -1268,7 +1282,6 @@
       const weeklyNet = weeklyIncome - weeklyExpenseTotal;
       const monthlyNet = monthlyIncome - monthlyExpenseTotal;
 
-      // ACTUALIZAR LOS IMPORTES SOLO SI EXISTEN LOS ELEMENTOS
       const values = {
         'expense-week-income': money(weeklyIncome),
         'expense-week-total': money(weeklyExpenseTotal),
@@ -1321,12 +1334,15 @@
 
     dashboard.addEventListener('click', async (event) => {
       const target = event.target;
+      if (!target) return;
 
-      // BOTÓN GUARDAR GASTO
-      if (target.id === 'expense-submit') {
+      // DETECTAR EL BOTÓN GUARDAR, INCLUSO SI SE PULSA SU TEXTO O UN ELEMENTO INTERNO
+      const saveButton = target.closest?.('#expense-submit');
+
+      if (saveButton) {
         event.preventDefault();
 
-        const button = target;
+        const button = saveButton;
 
         if (button.disabled) return;
 
@@ -1418,7 +1434,9 @@
       }
 
       // BOTÓN ACTUALIZAR GASTOS
-      if (target.id === 'expense-refresh-button') {
+      const refreshButton = target.closest?.('#expense-refresh-button');
+
+      if (refreshButton) {
         event.preventDefault();
         await loadExpenseReport();
       }
@@ -1439,6 +1457,8 @@
       .order('start_time');
 
     const box = $('blocked-list');
+    if (!box) return;
+
     box.innerHTML = '';
 
     if (error) {
@@ -1486,7 +1506,7 @@
     });
   }
 
-  $('block-form').addEventListener('submit', async e => {
+  $('block-form')?.addEventListener('submit', async e => {
     e.preventDefault();
 
     const { error } = await client
@@ -1553,7 +1573,7 @@
   }
 
   client.auth.onAuthStateChange((_event, session) => {
-    if (!session && !modal.classList.contains('hidden')) {
+    if (!session && !modal?.classList.contains('hidden')) {
       showLogin();
     }
   });
