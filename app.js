@@ -115,11 +115,15 @@ msg.appendChild(whatsappLink);
 $('booking-form').reset();
 $('appointment-date').value = payload.p_appointment_date;
 $('address-wrap').classList.add('hidden');
+
 $('address').required = false;
 
 await loadSlots();
 
+  });
+
   const modal=$('admin-modal');
+
   $('admin-open').addEventListener('click', async () => {
     modal.classList.remove('hidden');
     const { data:{session} } = await client.auth.getSession();
