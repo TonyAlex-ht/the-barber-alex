@@ -261,13 +261,13 @@
     $('login-panel').classList.add('hidden');
     $('dashboard').classList.remove('hidden');
 
+    // CREAR EL MÓDULO DE GASTOS ANTES DE CARGAR LOS DATOS
+    ensureExpensePanel();
+    setupExpenseForm();
+
     await refreshAdmin();
     await loadHistory();
     await loadEarningsReport();
-
-    // INICIAR CONTROL DE GASTOS
-    ensureExpensePanel();
-    setupExpenseForm();
     await loadExpenseReport();
 
     subscribeRealtime();
@@ -588,7 +588,6 @@
   // REPORTE DE GANANCIAS SEMANAL Y MENSUAL
   // ==========================================
 
-  // CALCULAR INGRESOS POR SERVICIO Y ADICIONALES
   function calculateServices(bookings) {
     const result = {
       'Corte clásico': { count: 0, income: 0 },
@@ -627,7 +626,6 @@
     return result;
   }
 
-  // MOSTRAR EL DESGLOSE DE SERVICIOS
   function renderServicesReport(containerId, bookings) {
     const container = $(containerId);
     if (!container) return;
@@ -852,12 +850,14 @@
   // CONTROL DE GASTOS Y UTILIDAD NETA
   // ==========================================
 
-  // CREAR AUTOMÁTICAMENTE LA SECCIÓN DE GASTOS
+  // CREAR SECCIÓN INDEPENDIENTE DE GASTOS
+  // IMPORTANTE: SE USA UN DIV, NO UN FORMULARIO,
+  // PARA EVITAR QUE SE ENVÍE EL FORMULARIO DE RESERVACIONES.
   function ensureExpensePanel() {
     if ($('expenses-panel')) return;
 
-    const earningsPanel = $('earnings-panel');
-    if (!earningsPanel) return;
+    const dashboard = $('dashboard');
+    if (!dashboard) return;
 
     const panel = document.createElement('section');
     panel.className = 'history-panel';
@@ -910,7 +910,7 @@
 
       <h3>Registrar un gasto</h3>
 
-      <form id="expense-form" class="block-form">
+      <div id="expense-form" class="block-form">
 
         <label>
           Fecha del gasto
@@ -948,11 +948,14 @@
             placeholder="Ej. 150">
         </label>
 
-        <button class="primary-button" id="expense-submit" type="submit">
+        <button
+          class="primary-button"
+          id="expense-submit"
+          type="button">
           Guardar gasto
         </button>
 
-      </form>
+      </div>
 
       <p id="expense-message" class="message" role="status"></p>
 
@@ -982,7 +985,10 @@
       </p>
     `;
 
-    earningsPanel.insertAdjacentElement('afterend', panel);
+    // Se agrega directamente al panel privado.
+    // Así no queda dentro del formulario público de reservaciones.
+    dashboard.appendChild(panel);
+
     $('expense-date').value = todayLocal();
   }
 
@@ -1026,12 +1032,17 @@
       del.addEventListener('click', async () => {
         if (!confirm(`¿Deseas eliminar este gasto de ${money(expense.amount)}?`)) return;
 
+        del.disabled = true;
+        del.textContent = 'Eliminando...';
+
         const { error } = await client
           .from('barber_expenses')
           .delete()
           .eq('id', expense.id);
 
         if (error) {
+          del.disabled = false;
+          del.textContent = 'Eliminar';
           setMessage($('expense-message'), readableError(error), 'error');
           return;
         }
@@ -1149,26 +1160,44 @@
     );
   }
 
-  // REGISTRAR GASTOS
+  // REGISTRAR GASTOS MEDIANTE CLIC
   function setupExpenseForm() {
-    const form = $('expense-form');
-    if (!form || form.dataset.initialized === 'true') return;
+    const button = $('expense-submit');
 
-    form.dataset.initialized = 'true';
+    if (!button || button.dataset.initialized === 'true') return;
 
-    form.addEventListener('submit', async event => {
-      event.preventDefault();
+    button.dataset.initialized = 'true';
 
-      const button = $('expense-submit');
+    button.addEventListener('click', async () => {
+
       const amount = Number($('expense-amount').value);
+      const date = $('expense-date').value;
+      const category = $('expense-category').value;
 
-      if (!Number.isFinite(amount) || amount <= 0) {
-        setMessage($('expense-message'), 'Escribe un importe válido mayor que cero.', 'error');
+      if (!date) {
+        setMessage(
+          $('expense-message'),
+          'Selecciona la fecha del gasto.',
+          'error'
+        );
         return;
       }
 
-      if (!$('expense-date').value) {
-        setMessage($('expense-message'), 'Selecciona la fecha del gasto.', 'error');
+      if (!Number.isFinite(amount) || amount <= 0) {
+        setMessage(
+          $('expense-message'),
+          'Escribe un importe válido mayor que cero.',
+          'error'
+        );
+        return;
+      }
+
+      if (!category) {
+        setMessage(
+          $('expense-message'),
+          'Selecciona una categoría.',
+          'error'
+        );
         return;
       }
 
@@ -1176,39 +1205,61 @@
       button.textContent = 'Guardando...';
 
       const payload = {
-        expense_date: $('expense-date').value,
-        category: $('expense-category').value,
+        expense_date: date,
+        category: category,
         description: $('expense-description').value.trim() || null,
-        amount
+        amount: amount
       };
 
-      const { error } = await client
-        .from('barber_expenses')
-        .insert(payload);
+      try {
+        const { error } = await client
+          .from('barber_expenses')
+          .insert(payload);
 
-      button.disabled = false;
-      button.textContent = 'Guardar gasto';
+        if (error) {
+          console.error('Error al guardar gasto:', error);
 
-      if (error) {
-        console.error('Error al guardar gasto:', error);
+          setMessage(
+            $('expense-message'),
+            `No se pudo guardar el gasto: ${readableError(error)}`,
+            'error'
+          );
+
+          return;
+        }
+
+        $('expense-description').value = '';
+        $('expense-amount').value = '';
+        $('expense-date').value = date;
+
         setMessage(
           $('expense-message'),
-          `No se pudo guardar el gasto: ${readableError(error)}`,
+          'Gasto registrado correctamente.',
+          'success'
+        );
+
+        await loadExpenseReport();
+
+      } catch (error) {
+        console.error('Error inesperado al guardar gasto:', error);
+
+        setMessage(
+          $('expense-message'),
+          `Ocurrió un problema: ${readableError(error)}`,
           'error'
         );
-        return;
+
+      } finally {
+        button.disabled = false;
+        button.textContent = 'Guardar gasto';
       }
-
-      setMessage($('expense-message'), 'Gasto registrado correctamente.', 'success');
-
-      form.reset();
-      $('expense-date').value = payload.expense_date;
-
-      await loadExpenseReport();
     });
-  }
 
-  $('expense-refresh-button')?.addEventListener('click', loadExpenseReport);
+    $('expense-refresh-button')?.addEventListener(
+      'click',
+      loadExpenseReport
+    );
+  }
 
   // ==========================================
   // HORARIOS BLOQUEADOS
@@ -1291,6 +1342,8 @@
     $('block-reason').value = '';
     await refreshAdmin();
     await loadSlots();
+    await loadEarningsReport();
+    await loadExpenseReport();
   });
 
   // ==========================================
