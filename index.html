@@ -385,6 +385,77 @@
         </section>
         <!-- FIN DEL HISTORIAL -->
 
+        <!-- REPORTE DE GANANCIAS -->
+        <section class="history-panel" id="earnings-panel">
+
+          <div class="history-heading">
+            <div>
+              <p class="eyebrow">CONTROL FINANCIERO</p>
+              <h3>Reporte de ganancias</h3>
+              <p class="muted">
+                Consulta tus ingresos semanales y mensuales.
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            class="outline-button"
+            id="report-refresh-button">
+            Actualizar reporte
+          </button>
+
+          <p id="report-message" class="message"></p>
+
+          <!-- RESUMEN SEMANAL Y MENSUAL -->
+          <div class="summary-grid">
+
+            <div class="summary-card">
+              <span>Ganancia semanal</span>
+              <strong id="report-weekly-income">$0</strong>
+            </div>
+
+            <div class="summary-card">
+              <span>Cortes atendidos esta semana</span>
+              <strong id="report-weekly-count">0</strong>
+            </div>
+
+            <div class="summary-card">
+              <span>Ganancia mensual</span>
+              <strong id="report-monthly-income">$0</strong>
+            </div>
+
+            <div class="summary-card">
+              <span>Cortes atendidos este mes</span>
+              <strong id="report-monthly-count">0</strong>
+            </div>
+
+          </div>
+
+          <!-- DESGLOSE DIARIO -->
+          <div class="history-heading">
+            <div>
+              <h3>Ganancias por día</h3>
+              <p class="muted" id="report-week-range">
+                Semana actual
+              </p>
+            </div>
+          </div>
+
+          <div id="report-daily-list" class="booking-list">
+            <p class="muted">
+              El reporte aparecerá cuando se carguen los datos.
+            </p>
+          </div>
+
+          <p class="fine-print">
+            El reporte considera únicamente las citas marcadas como atendidas.
+            Las citas reservadas y canceladas no generan ingresos registrados.
+          </p>
+
+        </section>
+        <!-- FIN DEL REPORTE DE GANANCIAS -->
+
         <!-- MENSAJES ADMINISTRATIVOS -->
         <div
           id="admin-message"
