@@ -36,17 +36,19 @@
   let historyCache = [];
 
   if ($('year')) $('year').textContent = new Date().getFullYear();
+
   if ($('appointment-date')) {
     $('appointment-date').min = todayLocal();
     $('appointment-date').value = todayLocal();
   }
+
   if ($('admin-date')) $('admin-date').value = todayLocal();
+
   if ($('block-date')) {
     $('block-date').min = todayLocal();
     $('block-date').value = todayLocal();
   }
 
-  // FECHAS INICIALES DEL HISTORIAL
   const firstDayOfMonth = `${todayLocal().slice(0, 7)}-01`;
 
   if ($('history-start')) $('history-start').value = firstDayOfMonth;
@@ -62,7 +64,10 @@
     return;
   }
 
+  // ==========================================
   // SERVICIO Y PRECIO
+  // ==========================================
+
   const service = $('service');
 
   function calculateTotal() {
@@ -88,7 +93,10 @@
     if ($('address')) $('address').required = home;
   });
 
+  // ==========================================
   // HORARIOS DISPONIBLES
+  // ==========================================
+
   async function loadSlots() {
     if (!$('appointment-date') || !$('slots')) return;
 
@@ -147,7 +155,10 @@
   $('appointment-date')?.addEventListener('change', loadSlots);
   loadSlots();
 
+  // ==========================================
   // REGISTRAR RESERVACIÓN
+  // ==========================================
+
   $('booking-form')?.addEventListener('submit', async (event) => {
     event.preventDefault();
 
@@ -180,9 +191,6 @@
     try {
       const { data, error } = await client.rpc('create_booking_v2', payload);
 
-      button.disabled = false;
-      button.innerHTML = 'Confirmar reservación <span>→</span>';
-
       if (error) {
         setMessage(msg, readableError(error), 'error');
         await loadSlots();
@@ -204,7 +212,6 @@
         'success'
       );
 
-      // CONFIRMACIÓN POR WHATSAPP
       const whatsappMessage = [
         'Hola, The Barber Alex.',
         'Acabo de realizar una reservación.',
@@ -250,18 +257,22 @@
       $('address').required = false;
 
       calculateTotal();
-
       await loadSlots();
 
     } catch (error) {
       console.error('Error al registrar reservación:', error);
+      setMessage(msg, readableError(error), 'error');
+
+    } finally {
       button.disabled = false;
       button.innerHTML = 'Confirmar reservación <span>→</span>';
-      setMessage(msg, readableError(error), 'error');
     }
   });
 
+  // ==========================================
   // PANEL DE ADMINISTRACIÓN
+  // ==========================================
+
   const modal = $('admin-modal');
 
   $('admin-open')?.addEventListener('click', async () => {
@@ -309,10 +320,14 @@
     ensureExpensePanel();
     setupExpenseForm();
 
+    // NUEVO: PANEL DE CORTE DE CAJA DIARIO
+    ensureCashClosingPanel();
+
     await refreshAdmin();
     await loadHistory();
     await loadEarningsReport();
     await loadExpenseReport();
+    await loadCashClosingReport();
 
     subscribeRealtime();
   }
@@ -350,11 +365,20 @@
     await refreshAdmin();
     await loadEarningsReport();
     await loadExpenseReport();
+
+    // Mantener sincronizada la fecha del corte con la fecha del panel
+    if ($('cash-closing-date')) {
+      $('cash-closing-date').value = $('admin-date').value;
+      await loadCashClosingReport();
+    }
   });
 
   $('refresh-button')?.addEventListener('click', refreshAdmin);
 
+  // ==========================================
   // RESUMEN Y LISTA DE CITAS
+  // ==========================================
+
   async function refreshAdmin() {
     const date = $('admin-date').value;
 
@@ -462,7 +486,10 @@
     await loadBlocked();
   }
 
+  // ==========================================
   // MARCAR CITA COMO ATENDIDA
+  // ==========================================
+
   async function markAttended(id) {
     if (!confirm('¿Confirmas que esta cita ya fue atendida? Se sumará al ingreso del día.')) {
       return;
@@ -485,9 +512,13 @@
     await loadHistory();
     await loadEarningsReport();
     await loadExpenseReport();
+    await loadCashClosingReport();
   }
 
+  // ==========================================
   // CANCELAR CITA
+  // ==========================================
+
   async function cancelBooking(id) {
     if (!confirm('¿Deseas cancelar esta cita? El horario volverá a estar disponible.')) {
       return;
@@ -511,9 +542,13 @@
     await loadHistory();
     await loadEarningsReport();
     await loadExpenseReport();
+    await loadCashClosingReport();
   }
 
+  // ==========================================
   // HISTORIAL DE CITAS
+  // ==========================================
+
   async function loadHistory() {
     const start = $('history-start')?.value || '';
     const end = $('history-end')?.value || '';
@@ -577,7 +612,6 @@
     );
   }
 
-  // MOSTRAR LAS CITAS DEL HISTORIAL
   function renderHistory() {
     const list = $('history-list');
     if (!list) return;
@@ -641,7 +675,10 @@
   $('history-status')?.addEventListener('change', loadHistory);
   $('history-button')?.addEventListener('click', loadHistory);
 
+  // ==========================================
   // FUNCIONES DE FECHAS
+  // ==========================================
+
   function changeDate(dateString, days) {
     const [year, month, day] = dateString.split('-').map(Number);
     const date = new Date(year, month - 1, day);
@@ -663,7 +700,10 @@
     return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
   }
 
-  // REPORTE DE GANANCIAS SEMANAL Y MENSUAL
+  // ==========================================
+  // DESGLOSE DE SERVICIOS
+  // ==========================================
+
   function calculateServices(bookings) {
     const result = {
       'Corte clásico': { count: 0, income: 0 },
@@ -761,7 +801,10 @@
     container.append(totalItem);
   }
 
-  // REPORTE DE GANANCIAS
+  // ==========================================
+  // REPORTE DE GANANCIAS SEMANAL Y MENSUAL
+  // ==========================================
+
   async function loadEarningsReport() {
     const message = $('report-message');
     const dailyList = $('report-daily-list');
@@ -952,7 +995,6 @@
   // CONTROL DE GASTOS Y UTILIDAD NETA
   // ==========================================
 
-  // CREAR O RECONSTRUIR EL PANEL DE GASTOS
   function ensureExpensePanel() {
     const dashboard = $('dashboard');
     if (!dashboard) return;
@@ -1014,7 +1056,6 @@
       <h3>Registrar un gasto</h3>
 
       <div id="expense-form" class="block-form">
-
         <label>
           Fecha del gasto
           <input type="date" id="expense-date" required>
@@ -1057,7 +1098,6 @@
           type="button">
           Guardar gasto
         </button>
-
       </div>
 
       <p id="expense-message" class="message" role="status"></p>
@@ -1091,7 +1131,6 @@
     $('expense-date').value = todayLocal();
   }
 
-  // MOSTRAR HISTORIAL DE GASTOS
   function renderExpenseList(expenses) {
     const list = $('expense-list');
     if (!list) return;
@@ -1164,6 +1203,7 @@
           );
 
           await loadExpenseReport();
+          await loadCashClosingReport();
 
         } catch (error) {
           del.disabled = false;
@@ -1182,7 +1222,6 @@
     });
   }
 
-  // CONSULTAR INGRESOS, GASTOS Y UTILIDAD
   async function loadExpenseReport() {
     const panel = $('expenses-panel');
 
@@ -1322,7 +1361,10 @@
     }
   }
 
-  // REGISTRAR GASTOS MEDIANTE EVENTO DELEGADO
+  // ==========================================
+  // GUARDAR GASTOS
+  // ==========================================
+
   function setupExpenseForm() {
     const dashboard = $('dashboard');
 
@@ -1336,7 +1378,6 @@
       const target = event.target;
       if (!target) return;
 
-      // DETECTAR EL BOTÓN GUARDAR, INCLUSO SI SE PULSA SU TEXTO O UN ELEMENTO INTERNO
       const saveButton = target.closest?.('#expense-submit');
 
       if (saveButton) {
@@ -1415,6 +1456,7 @@
           );
 
           await loadExpenseReport();
+          await loadCashClosingReport();
 
         } catch (error) {
           console.error('Error inesperado al guardar gasto:', error);
@@ -1433,7 +1475,6 @@
         return;
       }
 
-      // BOTÓN ACTUALIZAR GASTOS
       const refreshButton = target.closest?.('#expense-refresh-button');
 
       if (refreshButton) {
@@ -1441,6 +1482,258 @@
         await loadExpenseReport();
       }
     });
+  }
+
+  // ==========================================
+  // NUEVO: CORTE DE CAJA DIARIO
+  // ==========================================
+
+  function ensureCashClosingPanel() {
+    const dashboard = $('dashboard');
+    if (!dashboard) return;
+
+    let panel = $('cash-closing-panel');
+
+    if (!panel) {
+      panel = document.createElement('section');
+      panel.id = 'cash-closing-panel';
+      panel.className = 'history-panel';
+      dashboard.appendChild(panel);
+    } else if (panel.parentElement !== dashboard) {
+      dashboard.appendChild(panel);
+    }
+
+    panel.innerHTML = `
+      <div class="history-heading">
+        <div>
+          <p class="eyebrow">RESUMEN DEL NEGOCIO</p>
+          <h3>Corte de caja diario</h3>
+          <p class="muted">
+            Consulta cuánto ingresó, cuánto gastaste y cuál fue tu utilidad del día.
+          </p>
+        </div>
+      </div>
+
+      <div class="block-form">
+        <label>
+          Selecciona el día que deseas consultar
+          <input type="date" id="cash-closing-date" value="${todayLocal()}">
+        </label>
+
+        <button
+          type="button"
+          class="primary-button"
+          id="cash-closing-refresh">
+          Consultar corte de caja
+        </button>
+      </div>
+
+      <p id="cash-closing-message" class="message" role="status"></p>
+
+      <div class="summary-grid">
+        <div class="summary-card">
+          <span>Citas atendidas</span>
+          <strong id="cash-closing-count">0</strong>
+        </div>
+
+        <div class="summary-card">
+          <span>Ingresos del día</span>
+          <strong id="cash-closing-income">$0</strong>
+        </div>
+
+        <div class="summary-card">
+          <span>Gastos del día</span>
+          <strong id="cash-closing-expenses">$0</strong>
+        </div>
+
+        <div class="summary-card">
+          <span>Utilidad neta del día</span>
+          <strong id="cash-closing-net">$0</strong>
+        </div>
+      </div>
+
+      <div class="history-heading">
+        <div>
+          <h3>Servicios realizados</h3>
+          <p class="muted">Desglose de los servicios que generaron ingresos en esta fecha.</p>
+        </div>
+      </div>
+
+      <div id="cash-closing-services" class="booking-list">
+        <p class="muted">Selecciona una fecha para consultar.</p>
+      </div>
+
+      <div class="history-heading">
+        <div>
+          <h3>Gastos del día</h3>
+          <p class="muted">Detalle de los gastos registrados para esta fecha.</p>
+        </div>
+      </div>
+
+      <div id="cash-closing-expense-list" class="booking-list">
+        <p class="muted">Selecciona una fecha para consultar.</p>
+      </div>
+
+      <p class="fine-print">
+        El corte considera como ingresos únicamente las citas marcadas como atendidas.
+        Las citas reservadas o canceladas no se suman al ingreso.
+      </p>
+    `;
+
+    const dateInput = $('cash-closing-date');
+    if (dateInput) {
+      dateInput.value = $('admin-date')?.value || todayLocal();
+    }
+
+    // Evitar registrar los mismos eventos varias veces
+    if (panel.dataset.eventsReady !== 'true') {
+      panel.dataset.eventsReady = 'true';
+
+      dateInput?.addEventListener('change', loadCashClosingReport);
+
+      $('cash-closing-refresh')?.addEventListener(
+        'click',
+        loadCashClosingReport
+      );
+    }
+  }
+
+  // Mostrar los gastos correspondientes al corte diario
+  function renderCashClosingExpenses(expenses) {
+    const list = $('cash-closing-expense-list');
+    if (!list) return;
+
+    list.innerHTML = '';
+
+    if (!expenses.length) {
+      list.innerHTML =
+        '<p class="muted">No hay gastos registrados para este día.</p>';
+      return;
+    }
+
+    expenses.forEach(expense => {
+      const item = document.createElement('article');
+      item.className = 'booking-item';
+
+      const details = document.createElement('div');
+
+      const title = document.createElement('strong');
+      title.textContent = expense.category || 'Gasto';
+
+      const description = document.createElement('small');
+      description.textContent = expense.description || 'Sin descripción';
+
+      const amount = document.createElement('strong');
+      amount.textContent = money(expense.amount);
+      amount.style.color = 'var(--gold2)';
+      amount.style.display = 'block';
+      amount.style.marginTop = '6px';
+
+      details.append(title, description, amount);
+      item.append(details);
+      list.append(item);
+    });
+  }
+
+  // Consultar y calcular el corte de caja del día elegido
+  async function loadCashClosingReport() {
+    const date = $('cash-closing-date')?.value;
+    const message = $('cash-closing-message');
+
+    if (!date || !message) return;
+
+    setMessage(message, 'Calculando corte de caja…');
+
+    const servicesList = $('cash-closing-services');
+    const expensesList = $('cash-closing-expense-list');
+
+    if (servicesList) {
+      servicesList.innerHTML = '<p class="muted">Consultando servicios…</p>';
+    }
+
+    if (expensesList) {
+      expensesList.innerHTML = '<p class="muted">Consultando gastos…</p>';
+    }
+
+    try {
+      const [bookingResult, expenseResult] = await Promise.all([
+        client
+          .from('bookings')
+          .select('id,customer_name,service,total_price,status,beard_addon,eyebrows_addon')
+          .eq('appointment_date', date)
+          .eq('status', 'atendida')
+          .order('start_time'),
+
+        client
+          .from('barber_expenses')
+          .select('id,expense_date,category,description,amount')
+          .eq('expense_date', date)
+          .order('category')
+      ]);
+
+      if (bookingResult.error || expenseResult.error) {
+        const error = bookingResult.error || expenseResult.error;
+
+        console.error('Error al consultar corte de caja:', error);
+
+        setMessage(
+          message,
+          `No se pudo consultar el corte: ${readableError(error)}`,
+          'error'
+        );
+
+        return;
+      }
+
+      const bookings = bookingResult.data || [];
+      const expenses = expenseResult.data || [];
+
+      const income = bookings.reduce(
+        (sum, booking) => sum + Number(booking.total_price || 0),
+        0
+      );
+
+      const expenseTotal = expenses.reduce(
+        (sum, expense) => sum + Number(expense.amount || 0),
+        0
+      );
+
+      const net = income - expenseTotal;
+
+      if ($('cash-closing-count')) {
+        $('cash-closing-count').textContent = bookings.length;
+      }
+
+      if ($('cash-closing-income')) {
+        $('cash-closing-income').textContent = money(income);
+      }
+
+      if ($('cash-closing-expenses')) {
+        $('cash-closing-expenses').textContent = money(expenseTotal);
+      }
+
+      if ($('cash-closing-net')) {
+        $('cash-closing-net').textContent = money(net);
+      }
+
+      renderServicesReport('cash-closing-services', bookings);
+      renderCashClosingExpenses(expenses);
+
+      setMessage(
+        message,
+        `Corte de caja del ${formatDate(date)} actualizado correctamente.`,
+        'success'
+      );
+
+    } catch (error) {
+      console.error('Error inesperado en corte de caja:', error);
+
+      setMessage(
+        message,
+        `No se pudo calcular el corte: ${readableError(error)}`,
+        'error'
+      );
+    }
   }
 
   // ==========================================
@@ -1536,6 +1829,11 @@
     await loadSlots();
     await loadEarningsReport();
     await loadExpenseReport();
+
+    if ($('cash-closing-date')) {
+      $('cash-closing-date').value = $('admin-date').value;
+      await loadCashClosingReport();
+    }
   });
 
   // ==========================================
@@ -1558,6 +1856,7 @@
         loadHistory();
         loadEarningsReport();
         loadExpenseReport();
+        loadCashClosingReport();
       })
       .on('postgres_changes', {
         event: '*',
@@ -1568,7 +1867,10 @@
         event: '*',
         schema: 'public',
         table: 'barber_expenses'
-      }, () => loadExpenseReport())
+      }, () => {
+        loadExpenseReport();
+        loadCashClosingReport();
+      })
       .subscribe();
   }
 
