@@ -1,0 +1,27 @@
+THE BARBER ALEX - SISTEMA DE RESERVACIONES (PRIMERA VERSIÓN)
+
+ARCHIVOS
+- index.html: pantalla de reservación y panel privado.
+- styles.css: diseño negro y dorado adaptable a celular y computadora.
+- app.js: conexión y operaciones con Supabase.
+- config.js: URL y publishable key pública del proyecto.
+- manifest.json, sw.js, icon.svg: instalación tipo PWA.
+- timezone_fix.sql: ajuste de fecha/hora para la zona America/Mexico_City.
+- admin_permissions_check.sql: consultas de comprobación para el administrador.
+
+ANTES DE PUBLICAR
+1. Ejecuta timezone_fix.sql en Supabase > SQL Editor.
+2. Ejecuta las consultas de admin_permissions_check.sql para comprobar que is_admin() reconoce tu cuenta.
+3. Verifica que el usuario de Authentication tenga el UID registrado en public.admin_users.
+4. Publica todos los archivos en un hosting HTTPS (por ejemplo Netlify o Vercel).
+5. Prueba primero una reserva de prueba, cancelación y bloqueo; después elimina las pruebas.
+
+SEGURIDAD
+La publishable key incluida está diseñada para usarse en el navegador. No agregues una service_role key ni una clave secreta. La seguridad real depende de las políticas RLS y funciones de Supabase. El panel administrativo exige autenticación y comprobación de is_admin().
+
+LIMITACIONES DE ESTA VERSIÓN
+- No envía mensajes automáticos por WhatsApp todavía.
+- No procesa pagos.
+- El servicio a domicilio utiliza el mismo bloque de 45 minutos; no contempla traslados entre domicilios. Conviene revisar esa regla antes de aceptar varias citas a domicilio en un mismo día.
+- La PWA necesita conexión HTTPS para instalarse y consultar Supabase. La pantalla puede conservar archivos básicos, pero las reservas requieren internet.
+- No se ha publicado ni probado en producción. Hay que completar las verificaciones indicadas.

@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111111">
+  <meta name="description" content="Reserva tu cita en The Barber Alex, Miahuatlán de Porfirio Díaz, Oaxaca.">
+  <title>The Barber Alex | Reservaciones</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="config.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#inicio" aria-label="The Barber Alex inicio">
+      <span class="brand-mark">BA</span>
+      <span><strong>THE BARBER <em>ALEX</em></strong><small>RESERVACIONES EN LÍNEA</small></span>
+    </a>
+    <button class="link-button" id="admin-open" type="button">Administración</button>
+  </header>
+
+  <main id="inicio">
+    <section class="hero">
+      <p class="eyebrow">MIAHUATLÁN DE PORFIRIO DÍAZ, OAXACA</p>
+      <h1>Tu próximo corte,<br><span>con una cita.</span></h1>
+      <p class="hero-copy">Elige tu servicio, selecciona el día y reserva el horario que mejor te convenga.</p>
+      <div class="hero-rule"><span></span><b>ESTILO · PRECISIÓN · SERVICIO</b><span></span></div>
+    </section>
+
+    <section class="booking-card" aria-labelledby="booking-title">
+      <div class="section-heading">
+        <div><p class="eyebrow gold">RESERVA TU ESPACIO</p><h2 id="booking-title">Agenda tu cita</h2></div>
+        <span class="step-tag">45 MIN POR CITA</span>
+      </div>
+      <form id="booking-form">
+        <div class="field-grid">
+          <label>Nombre completo<input id="customer-name" name="customer_name" autocomplete="name" required minlength="2" maxlength="100" placeholder="Tu nombre"></label>
+          <label>Teléfono / WhatsApp<input id="phone" name="phone" type="tel" autocomplete="tel" required minlength="7" maxlength="25" placeholder="Tu número de contacto"></label>
+        </div>
+        <label>¿Qué servicio deseas?
+          <select id="service" name="service" required>
+            <option value="Corte clásico">Corte clásico — $100</option>
+            <option value="Corte degradado">Corte degradado — $100</option>
+            <option value="Corte a domicilio">Corte a domicilio — $100 promoción</option>
+          </select>
+        </label>
+        <label id="address-wrap" class="hidden">Dirección donde se realizará el corte<input id="address" name="address" maxlength="250" placeholder="Calle, colonia y referencias"></label>
+        <div class="field-grid date-time-grid">
+          <label>Selecciona el día<input id="appointment-date" type="date" required></label>
+          <div class="field-label"><span>Horarios disponibles</span><div id="slots" class="slots"><p class="muted">Selecciona una fecha para consultar los horarios.</p></div></div>
+        </div>
+        <input type="hidden" id="selected-time" required>
+        <button class="primary-button" id="book-button" type="submit">Confirmar reservación <span>→</span></button>
+        <p class="fine-print">Al reservar, tus datos se utilizan únicamente para organizar tu cita. Los demás clientes no pueden ver tu información.</p>
+        <div id="booking-message" class="message" role="status" aria-live="polite"></div>
+      </form>
+    </section>
+
+    <section class="hours-section">
+      <p class="eyebrow gold">HORARIOS DE ATENCIÓN</p>
+      <div class="hours-grid">
+        <span>Lunes</span><b>8:00 a. m. – 9:00 p. m.</b>
+        <span>Martes y miércoles</span><b>8:00 a. m. – 6:30 p. m.</b>
+        <span>Jueves</span><b>8:00 a. m. – 9:00 p. m.</b>
+        <span>Viernes</span><b>8:00 a. m. – 7:00 p. m.</b>
+        <span>Sábado</span><b>8:00 a. m. – 8:00 p. m.</b>
+        <span>Domingo</span><b>4:00 p. m. – 8:00 p. m.</b>
+      </div>
+      <p class="rest-note">Descanso diario: 1:00 p. m. a 2:00 p. m.</p>
+    </section>
+  </main>
+
+  <footer><span>THE BARBER <b>ALEX</b></span><small>© <span id="year"></span> · Miahuatlán, Oaxaca</small></footer>
+
+  <div class="modal hidden" id="admin-modal" role="dialog" aria-modal="true" aria-labelledby="admin-title">
+    <div class="modal-panel">
+      <button class="modal-close" id="admin-close" aria-label="Cerrar" type="button">×</button>
+      <div id="login-panel">
+        <p class="eyebrow gold">ACCESO PRIVADO</p><h2 id="admin-title">Administración</h2>
+        <form id="login-form">
+          <label>Correo electrónico<input id="admin-email" type="email" autocomplete="username" required></label>
+          <label>Contraseña<input id="admin-password" type="password" autocomplete="current-password" required></label>
+          <button class="primary-button" type="submit">Iniciar sesión</button>
+          <div id="login-message" class="message" role="status"></div>
+        </form>
+      </div>
+      <div id="dashboard" class="hidden">
+        <div class="dashboard-head"><div><p class="eyebrow gold">PANEL PRIVADO</p><h2>Mis citas</h2></div><button id="logout-button" class="outline-button" type="button">Cerrar sesión</button></div>
+        <div class="admin-tools">
+          <label>Ver citas del día<input type="date" id="admin-date"></label>
+          <button id="refresh-button" class="outline-button" type="button">Actualizar</button>
+        </div>
+        <div id="admin-message" class="message" role="status"></div>
+        <div id="booking-list" class="booking-list"><p class="muted">Cargando citas…</p></div>
+        <div class="block-panel">
+          <h3>Bloquear un horario</h3>
+          <form id="block-form" class="block-form">
+            <label>Fecha<input id="block-date" type="date" required></label>
+            <label>Hora de inicio<input id="block-time" type="time" required></label>
+            <label>Duración<select id="block-duration"><option value="45">45 minutos</option><option value="90">90 minutos</option><option value="135">2 horas 15 min</option></select></label>
+            <label>Motivo (opcional)<input id="block-reason" maxlength="120" placeholder="Asunto personal"></label>
+            <button class="primary-button" type="submit">Bloquear horario</button>
+          </form>
+          <h3 class="blocked-title">Bloqueos de esta fecha</h3>
+          <div id="blocked-list" class="blocked-list"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script>if ('serviceWorker' in navigator && location.protocol.startsWith('http')) { window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {})); }</script>
+</body>
+</html>

@@ -1,0 +1,171 @@
+(() => {
+  const cfg = window.BARBER_CONFIG || {};
+  const $ = (id) => document.getElementById(id);
+  const client = window.supabase?.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY);
+  const todayLocal = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; };
+  const setMessage = (el, msg, kind='') => { el.textContent = msg || ''; el.className = `message ${kind}`.trim(); };
+  const readableError = (err) => (err?.message || 'Ocurrió un problema. Intenta de nuevo.').replace(/^.*?: /,'');
+  let selectedTime = null;
+  let realtimeChannel = null;
+
+  $('year').textContent = new Date().getFullYear();
+  $('appointment-date').min = todayLocal();
+  $('appointment-date').value = todayLocal();
+  $('admin-date').value = todayLocal();
+  $('block-date').min = todayLocal();
+  $('block-date').value = todayLocal();
+
+  if (!client) {
+    setMessage($('booking-message'), 'Falta configurar la conexión con Supabase. Revisa config.js.', 'error');
+    $('book-button').disabled = true;
+    return;
+  }
+
+  const service = $('service');
+  service.addEventListener('change', () => {
+    const home = service.value === 'Corte a domicilio';
+    $('address-wrap').classList.toggle('hidden', !home);
+    $('address').required = home;
+  });
+
+  async function loadSlots() {
+    const date = $('appointment-date').value;
+    selectedTime = null; $('selected-time').value = '';
+    const container = $('slots');
+    container.innerHTML = '<p class="muted">Consultando disponibilidad…</p>';
+    if (!date) { container.innerHTML = '<p class="muted">Selecciona una fecha.</p>'; return; }
+    const { data, error } = await client.rpc('available_slots', { p_date: date });
+    if (error) { container.innerHTML = '<p class="muted">No se pudo consultar la disponibilidad. Intenta más tarde.</p>'; console.error(error); return; }
+    if (!data?.length) { container.innerHTML = '<p class="muted">No hay horarios disponibles para este día. Prueba con otra fecha.</p>'; return; }
+    container.innerHTML = '';
+    data.forEach(row => {
+      const time = String(row.slot_time).slice(0,5);
+      const btn = document.createElement('button'); btn.type='button'; btn.className='slot-button'; btn.textContent=time;
+      btn.addEventListener('click', () => {
+        container.querySelectorAll('.slot-button').forEach(b => b.classList.remove('selected'));
+        btn.classList.add('selected'); selectedTime=time; $('selected-time').value=time;
+      });
+      container.appendChild(btn);
+    });
+  }
+  $('appointment-date').addEventListener('change', loadSlots);
+  loadSlots();
+
+  $('booking-form').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const msg = $('booking-message');
+    if (!selectedTime) { setMessage(msg, 'Primero selecciona uno de los horarios disponibles.', 'error'); return; }
+    const button = $('book-button'); button.disabled=true; button.textContent='Procesando…';
+    const payload = {
+      p_customer_name: $('customer-name').value.trim(),
+      p_phone: $('phone').value.trim(),
+      p_service: service.value,
+      p_appointment_date: $('appointment-date').value,
+      p_start_time: selectedTime,
+      p_address: service.value === 'Corte a domicilio' ? $('address').value.trim() : null
+    };
+    const { data, error } = await client.rpc('create_booking', payload);
+    button.disabled=false; button.innerHTML='Confirmar reservación <span>→</span>';
+    if (error) { setMessage(msg, readableError(error), 'error'); await loadSlots(); return; }
+    const confirmation = data?.[0]?.confirmation || 'Reservación recibida';
+    const id = data?.[0]?.booking_id;
+    setMessage(msg, `${confirmation}. Tu cita quedó registrada para el ${payload.p_appointment_date} a las ${selectedTime}.${id ? ` Folio: ${id.slice(0,8).toUpperCase()}.` : ''} Guarda esta información.`, 'success');
+    $('booking-form').reset(); $('appointment-date').value=payload.p_appointment_date; $('address-wrap').classList.add('hidden'); $('address').required=false;
+    await loadSlots();
+  });
+
+  const modal=$('admin-modal');
+  $('admin-open').addEventListener('click', async () => {
+    modal.classList.remove('hidden');
+    const { data:{session} } = await client.auth.getSession();
+    if (session) await enterDashboard();
+  });
+  $('admin-close').addEventListener('click', closeAdmin);
+  modal.addEventListener('click', e => { if (e.target===modal) closeAdmin(); });
+  function closeAdmin(){ modal.classList.add('hidden'); }
+  function showLogin(){ $('login-panel').classList.remove('hidden'); $('dashboard').classList.add('hidden'); }
+  async function enterDashboard(){
+    const { data, error } = await client.rpc('is_admin');
+    if (error || data !== true) {
+      await client.auth.signOut(); showLogin();
+      setMessage($('login-message'), 'Esta cuenta no tiene permisos de administrador. Revisa que su usuario esté registrado en admin_users.', 'error');
+      return;
+    }
+    $('login-panel').classList.add('hidden'); $('dashboard').classList.remove('hidden');
+    await refreshAdmin(); subscribeRealtime();
+  }
+  $('login-form').addEventListener('submit', async e => {
+    e.preventDefault(); setMessage($('login-message'),'Verificando acceso…');
+    const { error } = await client.auth.signInWithPassword({email:$('admin-email').value.trim(),password:$('admin-password').value});
+    if (error) { setMessage($('login-message'), readableError(error), 'error'); return; }
+    await enterDashboard();
+  });
+  $('logout-button').addEventListener('click', async () => {
+    if (realtimeChannel) await client.removeChannel(realtimeChannel);
+    await client.auth.signOut(); showLogin(); setMessage($('login-message'),'Sesión cerrada.','success');
+  });
+  $('admin-date').addEventListener('change', refreshAdmin);
+  $('refresh-button').addEventListener('click', refreshAdmin);
+
+  async function refreshAdmin(){
+    const date=$('admin-date').value; setMessage($('admin-message'),'Actualizando…');
+    const {data,error}=await client.from('bookings').select('id,customer_name,phone,service,appointment_date,start_time,duration_minutes,address,status').eq('appointment_date',date).order('start_time');
+    if(error){setMessage($('admin-message'),readableError(error),'error');return;}
+    setMessage($('admin-message'),`${data.length} cita(s) para esta fecha.`,'success');
+    const list=$('booking-list'); list.innerHTML='';
+    if(!data.length){list.innerHTML='<p class="muted">No hay citas registradas para esta fecha.</p>';}
+    data.forEach(b=>{
+      const item=document.createElement('article');item.className='booking-item';
+      const details=document.createElement('div');
+      const title=document.createElement('strong');title.textContent=`${String(b.start_time).slice(0,5)} · ${b.customer_name}`;
+      const info=document.createElement('small');info.textContent=`${b.service} · ${b.phone}${b.address?` · ${b.address}`:''}`;
+      const status=document.createElement('small');status.className='status';status.textContent=b.status==='reservada'?'Reservada':'Cancelada';
+      details.append(title,info,status);item.append(details);
+      if(b.status==='reservada'){
+        const actions=document.createElement('div');actions.className='booking-actions';
+        const cancel=document.createElement('button');cancel.className='cancel';cancel.type='button';cancel.textContent='Cancelar cita';
+        cancel.addEventListener('click',()=>cancelBooking(b.id));actions.append(cancel);item.append(actions);
+      }
+      list.append(item);
+    });
+    await loadBlocked();
+  }
+  async function cancelBooking(id){
+    if(!confirm('¿Deseas cancelar esta cita? El horario volverá a estar disponible.'))return;
+    const {error}=await client.from('bookings').update({status:'cancelada'}).eq('id',id);
+    if(error){setMessage($('admin-message'),readableError(error),'error');return;}
+    setMessage($('admin-message'),'Cita cancelada.','success');await refreshAdmin();await loadSlots();
+  }
+  async function loadBlocked(){
+    const date=$('admin-date').value;
+    const {data,error}=await client.from('blocked_times').select('id,block_date,start_time,duration_minutes,reason').eq('block_date',date).order('start_time');
+    const box=$('blocked-list');box.innerHTML='';
+    if(error){box.textContent='No se pudieron cargar los bloqueos.';return;}
+    if(!data.length){box.innerHTML='<p class="muted">No hay horarios bloqueados.</p>';return;}
+    data.forEach(b=>{
+      const row=document.createElement('div');row.className='blocked-item';
+      const label=document.createElement('span');label.textContent=`${String(b.start_time).slice(0,5)} · ${b.duration_minutes} min${b.reason?` · ${b.reason}`:''}`;
+      const del=document.createElement('button');del.type='button';del.textContent='Quitar bloqueo';del.addEventListener('click',async()=>{
+        if(!confirm('¿Quitar este bloqueo?'))return;
+        const {error}=await client.from('blocked_times').delete().eq('id',b.id);
+        if(error){setMessage($('admin-message'),readableError(error),'error');return;}
+        await refreshAdmin();await loadSlots();
+      });row.append(label,del);box.append(row);
+    });
+  }
+  $('block-form').addEventListener('submit',async e=>{
+    e.preventDefault();
+    const {error}=await client.from('blocked_times').insert({block_date:$('block-date').value,start_time:$('block-time').value,duration_minutes:Number($('block-duration').value),reason:$('block-reason').value.trim()||null});
+    if(error){setMessage($('admin-message'),readableError(error),'error');return;}
+    setMessage($('admin-message'),'Horario bloqueado correctamente.','success');
+    $('admin-date').value=$('block-date').value;$('block-reason').value='';await refreshAdmin();await loadSlots();
+  });
+  function subscribeRealtime(){
+    if(realtimeChannel)client.removeChannel(realtimeChannel);
+    realtimeChannel=client.channel('barber-admin-live')
+      .on('postgres_changes',{event:'*',schema:'public',table:'bookings'},()=>refreshAdmin())
+      .on('postgres_changes',{event:'*',schema:'public',table:'blocked_times'},()=>refreshAdmin())
+      .subscribe();
+  }
+  client.auth.onAuthStateChange((_event,session)=>{ if(!session && !modal.classList.contains('hidden'))showLogin(); });
+})();
