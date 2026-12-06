@@ -373,8 +373,13 @@
     }
   });
 
+  // ACTUALIZAR TODOS LOS REPORTES
+
   $('refresh-button')?.addEventListener('click', async () => {
     await refreshAdmin();
+    await loadHistory();
+    await loadEarningsReport();
+    await loadExpenseReport();
     await loadCashClosingReport();
   });
 
@@ -1529,6 +1534,13 @@
           id="cash-closing-refresh">
           Consultar corte de caja
         </button>
+
+        <button
+          type="button"
+          class="outline-button"
+          id="cash-closing-print">
+          Imprimir / Guardar en PDF
+        </button>
       </div>
 
       <p id="cash-closing-message" class="message" role="status"></p>
@@ -1588,14 +1600,17 @@
     if (dateInput) {
       dateInput.value = $('admin-date')?.value || todayLocal();
 
-      // El panel se reconstruye al entrar al administrador.
-      // Por eso los eventos se asignan siempre a los elementos nuevos.
       dateInput.addEventListener('change', loadCashClosingReport);
     }
 
     $('cash-closing-refresh')?.addEventListener(
       'click',
       loadCashClosingReport
+    );
+
+    $('cash-closing-print')?.addEventListener(
+      'click',
+      printCashClosingReport
     );
   }
 
@@ -1733,6 +1748,214 @@
         'error'
       );
     }
+  }
+
+  // ==========================================
+  // IMPRIMIR / GUARDAR CORTE DE CAJA EN PDF
+  // ==========================================
+
+  function printCashClosingReport() {
+    const date = $('cash-closing-date')?.value;
+
+    if (!date) {
+      alert('Selecciona una fecha para imprimir el corte de caja.');
+      return;
+    }
+
+    const popup = window.open('', '_blank');
+
+    if (!popup) {
+      alert(
+        'Tu navegador bloqueó la ventana de impresión. Permite las ventanas emergentes para este sitio.'
+      );
+      return;
+    }
+
+    const getText = (id) =>
+      $(id)?.innerText?.trim() || 'Sin información';
+
+    const escapeHTML = (text) =>
+      String(text).replace(/[&<>"']/g, character => ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#039;'
+      })[character]);
+
+    const report = {
+      date: formatDate(date),
+      count: getText('cash-closing-count'),
+      income: getText('cash-closing-income'),
+      expenses: getText('cash-closing-expenses'),
+      net: getText('cash-closing-net'),
+      services: getText('cash-closing-services'),
+      expenseDetails: getText('cash-closing-expense-list')
+    };
+
+    popup.document.open();
+
+    popup.document.write(`
+      <!DOCTYPE html>
+      <html lang="es">
+      <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>Corte de caja - The Barber Alex</title>
+
+        <style>
+          * {
+            box-sizing: border-box;
+          }
+
+          body {
+            font-family: Arial, sans-serif;
+            color: #222;
+            margin: 35px;
+            line-height: 1.5;
+          }
+
+          .header {
+            text-align: center;
+            border-bottom: 3px solid #b58b32;
+            padding-bottom: 18px;
+            margin-bottom: 25px;
+          }
+
+          h1 {
+            margin: 0;
+            font-size: 27px;
+            letter-spacing: 2px;
+          }
+
+          .gold {
+            color: #a47a24;
+          }
+
+          .date {
+            margin-top: 8px;
+            font-size: 15px;
+          }
+
+          h2 {
+            font-size: 17px;
+            border-bottom: 1px solid #ccc;
+            padding-bottom: 7px;
+            margin-top: 25px;
+          }
+
+          .summary {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+          }
+
+          .card {
+            border: 1px solid #ddd;
+            padding: 15px;
+            border-radius: 7px;
+          }
+
+          .card span {
+            display: block;
+            color: #666;
+            font-size: 12px;
+          }
+
+          .card strong {
+            display: block;
+            font-size: 22px;
+            margin-top: 5px;
+          }
+
+          .net {
+            border: 2px solid #b58b32;
+          }
+
+          pre {
+            font-family: Arial, sans-serif;
+            white-space: pre-wrap;
+            overflow-wrap: break-word;
+            font-size: 13px;
+            line-height: 1.6;
+          }
+
+          .footer {
+            margin-top: 40px;
+            padding-top: 15px;
+            border-top: 1px solid #ccc;
+            text-align: center;
+            font-size: 12px;
+            color: #666;
+          }
+
+          @media print {
+            body {
+              margin: 15mm;
+            }
+
+            .card {
+              break-inside: avoid;
+            }
+          }
+        </style>
+      </head>
+
+      <body>
+        <div class="header">
+          <h1>THE BARBER <span class="gold">ALEX</span></h1>
+          <div class="date">CORTE DE CAJA DIARIO</div>
+          <div class="date">${escapeHTML(report.date)}</div>
+          <p>Miahuatlán de Porfirio Díaz, Oaxaca</p>
+        </div>
+
+        <h2>Resumen financiero</h2>
+
+        <div class="summary">
+          <div class="card">
+            <span>Citas atendidas</span>
+            <strong>${escapeHTML(report.count)}</strong>
+          </div>
+
+          <div class="card">
+            <span>Ingresos del día</span>
+            <strong>${escapeHTML(report.income)}</strong>
+          </div>
+
+          <div class="card">
+            <span>Gastos del día</span>
+            <strong>${escapeHTML(report.expenses)}</strong>
+          </div>
+
+          <div class="card net">
+            <span>UTILIDAD NETA</span>
+            <strong>${escapeHTML(report.net)}</strong>
+          </div>
+        </div>
+
+        <h2>Servicios realizados</h2>
+        <pre>${escapeHTML(report.services)}</pre>
+
+        <h2>Gastos del día</h2>
+        <pre>${escapeHTML(report.expenseDetails)}</pre>
+
+        <div class="footer">
+          <strong>THE BARBER ALEX</strong>
+          <p>Comprobante de control financiero diario.</p>
+          <p>Documento generado desde el panel de administración.</p>
+        </div>
+
+        <script>
+          window.onload = function() {
+            window.focus();
+            window.print();
+          };
+        <\/script>
+      </body>
+      </html>
+    `);
+
+    popup.document.close();
   }
 
   // ==========================================
