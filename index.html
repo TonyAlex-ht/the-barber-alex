@@ -476,6 +476,168 @@
         </section>
         <!-- FIN DEL REPORTE DE GANANCIAS -->
 
+        <!-- CONTROL DE GASTOS Y UTILIDAD NETA -->
+        <section class="history-panel" id="expenses-panel">
+
+          <div class="history-heading">
+            <div>
+              <p class="eyebrow">ADMINISTRACIÓN DEL NEGOCIO</p>
+              <h3>Gastos y utilidad neta</h3>
+              <p class="muted">
+                Registra los gastos de tu barbería y consulta cuánto queda después de descontarlos.
+              </p>
+            </div>
+          </div>
+
+          <!-- RESUMEN DE UTILIDAD -->
+          <div class="summary-grid">
+
+            <div class="summary-card">
+              <span>Ingresos semanales</span>
+              <strong id="expense-weekly-income">$0</strong>
+            </div>
+
+            <div class="summary-card">
+              <span>Gastos semanales</span>
+              <strong id="expense-weekly-total">$0</strong>
+            </div>
+
+            <div class="summary-card">
+              <span>Utilidad neta semanal</span>
+              <strong id="expense-weekly-net">$0</strong>
+            </div>
+
+            <div class="summary-card">
+              <span>Ingresos mensuales</span>
+              <strong id="expense-monthly-income">$0</strong>
+            </div>
+
+            <div class="summary-card">
+              <span>Gastos mensuales</span>
+              <strong id="expense-monthly-total">$0</strong>
+            </div>
+
+            <div class="summary-card">
+              <span>Utilidad neta mensual</span>
+              <strong id="expense-monthly-net">$0</strong>
+            </div>
+
+          </div>
+
+          <!-- REGISTRAR GASTO -->
+          <div class="history-heading">
+            <div>
+              <h3>Registrar un gasto</h3>
+              <p class="muted">
+                Anota cada compra o gasto relacionado con tu barbería.
+              </p>
+            </div>
+          </div>
+
+          <form id="expense-form" class="block-form">
+
+            <label>
+              Fecha del gasto
+              <input
+                type="date"
+                id="expense-date"
+                name="expense_date"
+                required>
+            </label>
+
+            <label>
+              Categoría
+              <select id="expense-category" name="category" required>
+                <option value="">Selecciona una categoría</option>
+                <option value="Productos y materiales">Productos y materiales</option>
+                <option value="Mantenimiento de máquinas">Mantenimiento de máquinas</option>
+                <option value="Herramientas">Herramientas</option>
+                <option value="Servicios">Servicios</option>
+                <option value="Renta">Renta</option>
+                <option value="Otros">Otros</option>
+              </select>
+            </label>
+
+            <label>
+              Descripción
+              <input
+                type="text"
+                id="expense-description"
+                name="description"
+                maxlength="150"
+                placeholder="Ej. Compra de navajas">
+            </label>
+
+            <label>
+              Cantidad ($)
+              <input
+                type="number"
+                id="expense-amount"
+                name="amount"
+                min="0.01"
+                step="0.01"
+                required
+                placeholder="Ej. 150">
+            </label>
+
+            <button class="primary-button" id="expense-save-button" type="submit">
+              Guardar gasto
+            </button>
+
+          </form>
+
+          <p id="expense-message" class="message" role="status"></p>
+
+          <!-- CONSULTAR GASTOS -->
+          <div class="history-heading">
+            <div>
+              <h3>Historial de gastos</h3>
+              <p class="muted">
+                Consulta los gastos registrados en un periodo.
+              </p>
+            </div>
+          </div>
+
+          <div class="history-filters">
+
+            <label>
+              Desde
+              <input type="date" id="expense-history-start">
+            </label>
+
+            <label>
+              Hasta
+              <input type="date" id="expense-history-end">
+            </label>
+
+            <button
+              type="button"
+              class="outline-button"
+              id="expense-history-button">
+              Consultar gastos
+            </button>
+
+          </div>
+
+          <div class="summary-card">
+            <span>Total de gastos del periodo</span>
+            <strong id="expense-history-total">$0</strong>
+          </div>
+
+          <div id="expense-list" class="booking-list">
+            <p class="muted">
+              Los gastos registrados aparecerán aquí.
+            </p>
+          </div>
+
+          <p class="fine-print">
+            La utilidad neta se calcula restando los gastos registrados
+            a los ingresos de las citas que hayan sido atendidas.
+          </p>
+
+        </section>
+        <!-- FIN DEL CONTROL DE GASTOS -->
+
         <!-- MENSAJES ADMINISTRATIVOS -->
         <div
           id="admin-message"
