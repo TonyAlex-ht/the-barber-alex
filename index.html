@@ -47,6 +47,23 @@
             <option value="Corte a domicilio">Corte a domicilio — $100 promoción</option>
           </select>
         </label>
+        
+        <div class="addons-panel">
+          <p class="addons-title">Servicios adicionales</p>
+          <label class="addon-option">
+            <span>Perfilado de barba (+$40)</span>
+            <input type="checkbox" id="beard-addon">
+          </label>
+          <label class="addon-option">
+            <span>Perfilado de cejas (+$25)</span>
+            <input type="checkbox" id="eyebrows-addon">
+          </label>
+          <div class="total-preview">
+            <span>Total de tu servicio</span>
+            <strong id="total-preview">$100</strong>
+          </div>
+        </div>
+
         <label id="address-wrap" class="hidden">Dirección donde se realizará el corte<input id="address" name="address" maxlength="250" placeholder="Calle, colonia y referencias"></label>
         <div class="field-grid date-time-grid">
           <label>Selecciona el día<input id="appointment-date" type="date" required></label>
@@ -55,6 +72,26 @@
         <input type="hidden" id="selected-time" required>
         <button class="primary-button" id="book-button" type="submit">Confirmar reservación <span>→</span></button>
         <p class="fine-print">Al reservar, tus datos se utilizan únicamente para organizar tu cita. Los demás clientes no pueden ver tu información.</p>
+        
+        <div class="summary-grid">
+          <div class="summary-card">
+            <span>Total de citas</span>
+            <strong id="summary-total">0</strong>
+          </div>
+          <div class="summary-card">
+            <span>Ingresos del día</span>
+            <strong id="summary-income">$0</strong>
+          </div>
+          <div class="summary-card">
+            <span>Reservadas</span>
+            <strong id="summary-reserved">0</strong>
+          </div>
+          <div class="summary-card">
+            <span>Atendidas</span>
+            <strong id="summary-attended">0</strong>
+          </div>
+        </div>
+
         <div id="booking-message" class="message" role="status" aria-live="polite"></div>
       </form>
     </section>
