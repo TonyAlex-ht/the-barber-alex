@@ -6,7 +6,7 @@
 
   const todayLocal = () => {
     const d = new Date();
-    return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   };
 
   const setMessage = (el, msg, kind = '') => {
@@ -145,7 +145,8 @@
 
         btn.classList.add('selected');
         selectedTime = time;
-        $('selected-time').value = time;
+
+        if ($('selected-time')) $('selected-time').value = time;
       });
 
       container.appendChild(btn);
@@ -170,6 +171,8 @@
     }
 
     const button = $('book-button');
+    if (!button) return;
+
     button.disabled = true;
     button.textContent = 'Procesando…';
 
@@ -253,8 +256,8 @@
 
       $('booking-form').reset();
       $('appointment-date').value = payload.p_appointment_date;
-      $('address-wrap').classList.add('hidden');
-      $('address').required = false;
+      $('address-wrap')?.classList.add('hidden');
+      if ($('address')) $('address').required = false;
 
       calculateTotal();
       await loadSlots();
@@ -276,7 +279,7 @@
   const modal = $('admin-modal');
 
   $('admin-open')?.addEventListener('click', async () => {
-    modal.classList.remove('hidden');
+    modal?.classList.remove('hidden');
 
     const { data: { session } } = await client.auth.getSession();
 
@@ -319,8 +322,6 @@
 
     ensureExpensePanel();
     setupExpenseForm();
-
-    // NUEVO: PANEL DE CORTE DE CAJA DIARIO
     ensureCashClosingPanel();
 
     await refreshAdmin();
@@ -366,21 +367,24 @@
     await loadEarningsReport();
     await loadExpenseReport();
 
-    // Mantener sincronizada la fecha del corte con la fecha del panel
     if ($('cash-closing-date')) {
       $('cash-closing-date').value = $('admin-date').value;
       await loadCashClosingReport();
     }
   });
 
-  $('refresh-button')?.addEventListener('click', refreshAdmin);
+  $('refresh-button')?.addEventListener('click', async () => {
+    await refreshAdmin();
+    await loadCashClosingReport();
+  });
 
   // ==========================================
   // RESUMEN Y LISTA DE CITAS
   // ==========================================
 
   async function refreshAdmin() {
-    const date = $('admin-date').value;
+    const date = $('admin-date')?.value;
+    if (!date) return;
 
     setMessage($('admin-message'), 'Actualizando…');
 
@@ -404,10 +408,10 @@
       .filter(b => b.status === 'atendida')
       .reduce((sum, b) => sum + Number(b.total_price || 0), 0);
 
-    $('summary-total').textContent = bookings.length;
-    $('summary-income').textContent = money(income);
-    $('summary-reserved').textContent = reserved;
-    $('summary-attended').textContent = attended;
+    if ($('summary-total')) $('summary-total').textContent = bookings.length;
+    if ($('summary-income')) $('summary-income').textContent = money(income);
+    if ($('summary-reserved')) $('summary-reserved').textContent = reserved;
+    if ($('summary-attended')) $('summary-attended').textContent = attended;
 
     setMessage(
       $('admin-message'),
@@ -416,6 +420,8 @@
     );
 
     const list = $('booking-list');
+    if (!list) return;
+
     list.innerHTML = '';
 
     if (!bookings.length) {
@@ -1128,7 +1134,7 @@
       </p>
     `;
 
-    $('expense-date').value = todayLocal();
+    if ($('expense-date')) $('expense-date').value = todayLocal();
   }
 
   function renderExpenseList(expenses) {
@@ -1224,11 +1230,9 @@
 
   async function loadExpenseReport() {
     const panel = $('expenses-panel');
-
     if (!panel) return;
 
     const referenceDate = $('admin-date')?.value || todayLocal();
-
     if (!referenceDate) return;
 
     const weekStart = getMonday(referenceDate);
@@ -1384,7 +1388,6 @@
         event.preventDefault();
 
         const button = saveButton;
-
         if (button.disabled) return;
 
         const amount = Number($('expense-amount')?.value);
@@ -1445,9 +1448,9 @@
             return;
           }
 
-          $('expense-description').value = '';
-          $('expense-amount').value = '';
-          $('expense-date').value = date;
+          if ($('expense-description')) $('expense-description').value = '';
+          if ($('expense-amount')) $('expense-amount').value = '';
+          if ($('expense-date')) $('expense-date').value = date;
 
           setMessage(
             message,
@@ -1485,7 +1488,7 @@
   }
 
   // ==========================================
-  // NUEVO: CORTE DE CAJA DIARIO
+  // CORTE DE CAJA DIARIO
   // ==========================================
 
   function ensureCashClosingPanel() {
@@ -1581,24 +1584,21 @@
     `;
 
     const dateInput = $('cash-closing-date');
+
     if (dateInput) {
       dateInput.value = $('admin-date')?.value || todayLocal();
+
+      // El panel se reconstruye al entrar al administrador.
+      // Por eso los eventos se asignan siempre a los elementos nuevos.
+      dateInput.addEventListener('change', loadCashClosingReport);
     }
 
-    // Evitar registrar los mismos eventos varias veces
-    if (panel.dataset.eventsReady !== 'true') {
-      panel.dataset.eventsReady = 'true';
-
-      dateInput?.addEventListener('change', loadCashClosingReport);
-
-      $('cash-closing-refresh')?.addEventListener(
-        'click',
-        loadCashClosingReport
-      );
-    }
+    $('cash-closing-refresh')?.addEventListener(
+      'click',
+      loadCashClosingReport
+    );
   }
 
-  // Mostrar los gastos correspondientes al corte diario
   function renderCashClosingExpenses(expenses) {
     const list = $('cash-closing-expense-list');
     if (!list) return;
@@ -1635,7 +1635,6 @@
     });
   }
 
-  // Consultar y calcular el corte de caja del día elegido
   async function loadCashClosingReport() {
     const date = $('cash-closing-date')?.value;
     const message = $('cash-closing-message');
@@ -1659,7 +1658,7 @@
       const [bookingResult, expenseResult] = await Promise.all([
         client
           .from('bookings')
-          .select('id,customer_name,service,total_price,status,beard_addon,eyebrows_addon')
+          .select('id,customer_name,service,total_price,status,beard_addon,eyebrows_addon,start_time')
           .eq('appointment_date', date)
           .eq('status', 'atendida')
           .order('start_time'),
@@ -1741,7 +1740,8 @@
   // ==========================================
 
   async function loadBlocked() {
-    const date = $('admin-date').value;
+    const date = $('admin-date')?.value;
+    if (!date) return;
 
     const { data, error } = await client
       .from('blocked_times')
