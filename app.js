@@ -42,7 +42,7 @@
   $('block-date').min = todayLocal();
   $('block-date').value = todayLocal();
 
-  // FECHAS INICIALES DEL HISTORIAL: MES ACTUAL
+  // FECHAS INICIALES DEL HISTORIAL
   const firstDayOfMonth = `${todayLocal().slice(0,7)}-01`;
   if ($('history-start')) $('history-start').value = firstDayOfMonth;
   if ($('history-end')) $('history-end').value = todayLocal();
@@ -291,7 +291,11 @@
     setMessage($('login-message'), 'Sesión cerrada.', 'success');
   });
 
-  $('admin-date').addEventListener('change', refreshAdmin);
+  $('admin-date').addEventListener('change', async () => {
+    await refreshAdmin();
+    await loadEarningsReport();
+  });
+
   $('refresh-button').addEventListener('click', refreshAdmin);
 
   // RESUMEN Y LISTA DE CITAS
@@ -437,11 +441,7 @@
     await loadEarningsReport();
   }
 
-  // ==========================================
   // HISTORIAL DE CITAS
-  // ==========================================
-
-  // CONSULTAR HISTORIAL EN SUPABASE
   async function loadHistory() {
     const start = $('history-start')?.value || '';
     const end = $('history-end')?.value || '';
@@ -546,19 +546,15 @@
     });
   }
 
-  // EVENTOS DE LOS FILTROS DEL HISTORIAL
   $('history-start')?.addEventListener('change', loadHistory);
   $('history-end')?.addEventListener('change', loadHistory);
   $('history-status')?.addEventListener('change', loadHistory);
-
-  // BOTÓN CONSULTAR HISTORIAL
   $('history-button')?.addEventListener('click', loadHistory);
 
   // ==========================================
   // REPORTE DE GANANCIAS SEMANAL Y MENSUAL
   // ==========================================
 
-  // SUMAR O RESTAR DÍAS SIN PROBLEMAS DE ZONA HORARIA
   function changeDate(dateString, days) {
     const [year, month, day] = dateString.split('-').map(Number);
     const date = new Date(year, month - 1, day);
@@ -567,7 +563,6 @@
     return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;
   }
 
-  // OBTENER EL LUNES DE LA SEMANA ACTUAL
   function getMonday(dateString) {
     const [year, month, day] = dateString.split('-').map(Number);
     const date = new Date(year, month - 1, day);
@@ -579,7 +574,7 @@
     return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;
   }
 
-  // MOSTRAR EL REPORTE DE GANANCIAS
+  // REPORTE DE GANANCIAS CORREGIDO
   async function loadEarningsReport() {
     const message = $('report-message');
     const dailyList = $('report-daily-list');
@@ -589,27 +584,33 @@
     setMessage(message, 'Calculando ganancias…');
     dailyList.innerHTML = '<p class="muted">Consultando ingresos…</p>';
 
-    const today = todayLocal();
+    // UTILIZAR LA FECHA SELECCIONADA EN ADMINISTRACIÓN
+    const referenceDate = $('admin-date')?.value || todayLocal();
 
-    // RANGO SEMANAL: LUNES A DOMINGO
-    const weekStart = getMonday(today);
+    if (!referenceDate) {
+      setMessage(message, 'Selecciona una fecha para calcular el reporte.', 'error');
+      return;
+    }
+
+    // SEMANA: LUNES A DOMINGO
+    const weekStart = getMonday(referenceDate);
     const weekEnd = changeDate(weekStart, 6);
 
-    // RANGO MENSUAL: PRIMER Y ÚLTIMO DÍA
-    const monthStart = `${today.slice(0,7)}-01`;
-    const [year, month] = today.split('-').map(Number);
+    // MES DE LA FECHA SELECCIONADA
+    const monthStart = `${referenceDate.slice(0,7)}-01`;
+    const [year, month] = referenceDate.split('-').map(Number);
     const lastDay = new Date(year, month, 0).getDate();
-    const monthEnd = `${today.slice(0,7)}-${String(lastDay).padStart(2,'0')}`;
+    const monthEnd = `${referenceDate.slice(0,7)}-${String(lastDay).padStart(2,'0')}`;
 
-    // CONSULTAR DESDE EL PRIMER DÍA NECESARIO
-    // HASTA EL ÚLTIMO DÍA NECESARIO
+    // RANGO COMPLETO QUE NECESITAMOS CONSULTAR
     const queryStart = weekStart < monthStart ? weekStart : monthStart;
     const queryEnd = weekEnd > monthEnd ? weekEnd : monthEnd;
 
+    // CONSULTAR LAS CITAS DEL PERIODO
+    // EL FILTRO DE ESTADO SE REALIZA DESPUÉS DE RECIBIR LOS DATOS
     const { data, error } = await client
       .from('bookings')
       .select('appointment_date,total_price,status')
-      .eq('status', 'atendida')
       .gte('appointment_date', queryStart)
       .lte('appointment_date', queryEnd)
       .order('appointment_date')
@@ -622,21 +623,35 @@
       return;
     }
 
-    const attendedBookings = data || [];
+    // CONSERVAR ÚNICAMENTE LAS CITAS ATENDIDAS
+    const attendedBookings = (data || []).filter(b =>
+      String(b.status).trim().toLowerCase() === 'atendida'
+    );
 
-    // FILTRAR CITAS DE LA SEMANA
+    console.log('Reporte de ganancias:', {
+      fechaReferencia: referenceDate,
+      inicioSemana: weekStart,
+      finSemana: weekEnd,
+      inicioMes: monthStart,
+      finMes: monthEnd,
+      citasConsultadas: data?.length || 0,
+      citasAtendidas: attendedBookings.length,
+      registros: attendedBookings
+    });
+
+    // CITAS DE LA SEMANA
     const weeklyBookings = attendedBookings.filter(b =>
       b.appointment_date >= weekStart &&
       b.appointment_date <= weekEnd
     );
 
-    // FILTRAR CITAS DEL MES
+    // CITAS DEL MES
     const monthlyBookings = attendedBookings.filter(b =>
       b.appointment_date >= monthStart &&
       b.appointment_date <= monthEnd
     );
 
-    // CALCULAR INGRESOS
+    // SUMAR INGRESOS
     const weeklyIncome = weeklyBookings.reduce(
       (sum, b) => sum + Number(b.total_price || 0),
       0
@@ -657,7 +672,7 @@
     $('report-week-range').textContent =
       `${formatDate(weekStart)} al ${formatDate(weekEnd)}`;
 
-    // AGRUPAR INGRESOS POR DÍA
+    // DESGLOSE POR DÍA
     const days = [
       'Lunes',
       'Martes',
@@ -688,7 +703,6 @@
       };
     });
 
-    // DIBUJAR DESGLOSE DIARIO
     dailyList.innerHTML = '';
 
     dailyTotals.forEach(day => {
@@ -721,7 +735,6 @@
     );
   }
 
-  // BOTÓN PARA ACTUALIZAR EL REPORTE
   $('report-refresh-button')?.addEventListener('click', loadEarningsReport);
 
   // HORARIOS BLOQUEADOS
