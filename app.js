@@ -489,38 +489,22 @@
     );
   }
 
-  // MOSTRAR Y BUSCAR EN EL HISTORIAL
+  // MOSTRAR LAS CITAS DEL HISTORIAL
   function renderHistory() {
     const list = $('history-list');
     if (!list) return;
 
-    const search = ($('history-search')?.value || '').trim().toLowerCase();
-
-    const filtered = historyCache.filter(b => {
-      const text = [
-        b.customer_name,
-        b.phone,
-        b.service,
-        b.address,
-        b.status
-      ].filter(Boolean).join(' ').toLowerCase();
-
-      return text.includes(search);
-    });
-
     list.innerHTML = '';
 
-    if (!filtered.length) {
+    if (!historyCache.length) {
       const empty = document.createElement('p');
       empty.className = 'muted';
-      empty.textContent = search
-        ? 'No se encontraron citas con esa búsqueda.'
-        : 'No hay citas para los filtros seleccionados.';
+      empty.textContent = 'No hay citas para los filtros seleccionados.';
       list.append(empty);
       return;
     }
 
-    filtered.forEach(b => {
+    historyCache.forEach(b => {
       const item = document.createElement('article');
       item.className = 'booking-item';
 
@@ -564,8 +548,8 @@
   $('history-end')?.addEventListener('change', loadHistory);
   $('history-status')?.addEventListener('change', loadHistory);
 
-  // La búsqueda se realiza sobre los resultados ya consultados
-  $('history-search')?.addEventListener('input', renderHistory);
+  // BOTÓN CONSULTAR HISTORIAL
+  $('history-button')?.addEventListener('click', loadHistory);
 
   // HORARIOS BLOQUEADOS
   async function loadBlocked() {
