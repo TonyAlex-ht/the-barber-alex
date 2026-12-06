@@ -111,6 +111,24 @@
           <label>Ver citas del día<input type="date" id="admin-date"></label>
           <button id="refresh-button" class="outline-button" type="button">Actualizar</button>
         </div>
+         <div class="summary-grid">
+          <div class="summary-card">
+            <span>Total de citas</span>
+            <strong id="summary-total">0</strong>
+          </div>
+          <div class="summary-card">
+            <span>Ingresos del día</span>
+            <strong id="summary-income">$0</strong>
+          </div>
+          <div class="summary-card">
+            <span>Reservadas</span>
+            <strong id="summary-reserved">0</strong>
+          </div>
+          <div class="summary-card">
+            <span>Atendidas</span>
+            <strong id="summary-attended">0</strong>
+          </div>
+        </div>
         <div id="admin-message" class="message" role="status"></div>
         <div id="booking-list" class="booking-list"><p class="muted">Cargando citas…</p></div>
         <div class="block-panel">
